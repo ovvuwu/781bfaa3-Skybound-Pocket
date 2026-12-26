@@ -108,14 +108,7 @@ func traverse(dt):
    if idx==current():p.checkpoint=idx;save()
  cam=lerpf(cam,clampf(pos.x-466,0,3192),1-exp(-dt*8));prompt()
 func field():
- pic(bg(idx),Rect2(-cam*.125,-40,1696,796),Color(.87,.85,.83));motes()
- for f in floors:
-  var x=f[0]-cam;var y=f[1]
-  if x>1280 or x+f[2]<0:continue
-  for j in range(0,f[2],512):
-   var w=mini(512,f[2]-j);var h=192 if f[2]>=800 else 57
-   draw_texture_rect_region(tex('WORLD/masonry'),Rect2(x+j,y,w,h),Rect2(0,0,w,h),Color('b7ada1') if idx!=3 else Color('799692'))
-   if h==192:box(Rect2(x+j,y+h,w,150),Color('1e1b19'))
+ motes()
  for a in [[470,550,'Twin blades',idx==0 and not p.bag[1]],[1635,212,'Record',idx not in p.secret],[2460,550,'Seal  '+codes[idx],true],[3030,384,'Key',idx==2 and not p.bag[5]],[3995,550,'Open' if unlocked else 'Gate',true]]:
   if a[3]:
    var x=a[0]-cam;var y=a[1];panel(Rect2(x-24,y-83,48,83));text('◆',x-26,y-31,52,22,teal);text(a[2],x-88,y-100,176,18)
@@ -126,7 +119,7 @@ func field():
   for i in 7:
    var pt=Vector2(2558+i*15-cam,550);draw_colored_polygon(PackedVector2Array([pt,pt+Vector2(8,-h),pt+Vector2(15,0)]),Color('f6905e'))
  for e in enemies:enemy(e,cam)
- actor(pos-Vector2(cam,0))
+
  if pulse>0:draw_circle(pos-Vector2(cam,64),absf(2-pulse)*395,Color(.1,.92,1,pulse*.23))
  if impact>0:box(Rect2(0,0,1280,720),Color(1,.8,.4,impact))
  panel(Rect2(18,16,342,78));text(goods[p.blade]+'   /   '+str(hp)+' HP',24,50,327,19);bar(39,67,296,hp*.01,Color('c34531'))
@@ -202,11 +195,13 @@ func _notification(what):
 func _physics_process(dt):
  if page=='Field':routine(dt)
  if page=='Field':traverse(dt)
-func _process(dt):t+=dt;queue_redraw()
+func _process(dt):
+ t+=dt;try_move=maxf(0.,try_move-dt);stage_view.sync(self);queue_redraw()
 func _draw():
  buttons.clear()
  if page=='Field':field()
  elif page=='Controls':editor()
  elif page in ['Pause','Inscription','Mechanism','Chapter complete','The order']:overlay()
  else:menus()
+ if page!='Field' and t-opened<.18:box(Rect2(0,0,1280,720),Color(0,0,0,.42*(1.-(t-opened)/.18)))
  if t<until:panel(Rect2(171,105,938,57));text(notice,186,141,908,20)

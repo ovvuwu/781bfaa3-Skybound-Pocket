@@ -81,6 +81,7 @@ func pointer(id,pt,down,drag=false):
  release_id(id)
  for a in buttons:
   if a[0].has_point(pt):
+   pressed_key=a[1];press_time=t
    if page=='Controls':edit(a[1])
    else:call('action',a[1])
    return
@@ -148,6 +149,12 @@ func draw_pads():
   if k=='stick' and not editing and holding(k):v=stick_origin.clamp(bounds.position+Vector2.ONE*r,bounds.end-Vector2.ONE*r)
   if lit and k!='stick':r*=.94
   var edge=Color('ffd888') if lit else (Color('b49a69') if valid else Color('90877d'))
+  if k!='stick':
+   var pts=PackedVector2Array()
+   var sides=8 if k=='hit' else 6
+   for j in sides:pts.append(v+Vector2.from_angle(TAU*j/sides-PI*.5)*r)
+   draw_colored_polygon(pts,Color(Color('995324') if lit or k=='hit' else Color('211f1a'),alpha));pts.append(pts[0]);draw_polyline(pts,Color(edge,alpha),2,true)
+   emblem(k,Rect2(v-Vector2.ONE*r*.55,Vector2.ONE*r*1.1),Color(1,1,1,alpha));continue
   draw_circle(v,r,Color(Color('8a5629') if lit else Color('191614'),alpha*.89));draw_arc(v,r,0,TAU,48,Color(edge,alpha),2.6,true);draw_arc(v,r-5,3.55,5.97,25,Color(ivory,.5*alpha),1.5,true)
   if k=='stick':
    var thumb=v+knob*r*.67;draw_circle(thumb,r*.38,Color(.38,.27,.17,alpha));draw_arc(thumb,r*.38,0,TAU,32,Color(edge,alpha),2)

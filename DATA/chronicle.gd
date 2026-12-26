@@ -10,12 +10,12 @@ const foes=['Fallen soldier','Ruin guard','Hunter','Armored soldier','Corrupted'
 const goods=['Service sword','Twin daggers','Leather brigandine','Field tonic','Iron','Archive key','Sun emblem','Ash spear','Battle axe','Shield','Bracers','Helm','Greaves','Boots']
 const desc=['Balanced blade. Use Hammer for heavy.','Two fast blades. Shorter reach.','Reduces incoming damage by 5.','Restore 45 health in battle.','Temper weapons in the armory.','Opens the military archive.','Golden halo for the bearer.','Long thrust • provisional rig','Slow cleave • provisional rig','Off-hand defense','Forearm protection','Head protection','Leg protection','Foot protection']
 const types=['Weapons','Weapons','Armor','Consumables','Materials','Quest items','Cosmetics','Weapons','Weapons','Shields','Armor','Armor','Armor','Armor']
-const price=[0,45,65,12,8,0,80,55,65]
+const price=[0,45,65,12,8,0,80,55,65,42,32,48,38,30]
 const serif=preload('res://ART/UI/NotoSerif-Bold.ttf')
 const gold=Color('e5bd78')
 const ivory=Color('fff2d2')
 const teal=Color('89ded0')
-var p={'controls':{},'gold':0,'silver':0,'gems':0,'xp':0,'kills':0,'deaths':0,'done':0,'secret':[],'pages':[],'claimed':[],'days':[],'bag':[1,0,0,1,0,0,0],'blade':0,'armor':false,'aura':false,'level':0,'choice':'','music':true,'sound':true,'eco':false,'swap':false,'large':false,'daily':'','count':0,'checkpoint':-1}
+var p={'worn':[],'quality':1,'controls':{},'gold':0,'silver':0,'gems':0,'xp':0,'kills':0,'deaths':0,'done':0,'secret':[],'pages':[],'claimed':[],'days':[],'bag':[1,0,0,1,0,0,0],'blade':0,'armor':false,'aura':false,'level':0,'choice':'','music':true,'sound':true,'eco':false,'swap':false,'large':false,'daily':'','count':0,'checkpoint':-1}
 var page='Court'
 var idx=0
 var t=0.
@@ -31,7 +31,7 @@ func _ready():
  var cfg=ConfigFile.new()
  if cfg.load('user://empire.cfg')==OK:
   for k in p:p[k]=cfg.get_value('profile',k,p[k])
- while p.bag.size()<9:p.bag.append(0)
+ while p.bag.size()<14:p.bag.append(0)
  for s in ['01_QUICK_SLASH','02_HEAVY_DOWNWARD_SLASH','03_RISING_SLASH','04_SPINNING_ATTACK','05_THREE_HIT_COMBO','06_AERIAL_ATTACK','07_DAGGER_CROSS','08_SWORD_THRUST']:
   sheets.append(load('res://ART/HERO/PR_HERO_ATK_'+s+'.png'))
  for i in 8:
@@ -40,6 +40,7 @@ func _ready():
   a.stream=load('res://AUDIO/'+str(i)+'.wav') if i<6 else [preload('res://slam.wav'),preload('res://warp.wav')][i-6]
   if i<2 and DisplayServer.get_name()!="headless":a.finished.connect(a.play.bind(0.0));a.play()
  settings()
+ stage_view=preload('res://SCRIPTS/stage.gd').new();add_child(stage_view)
 func settings():
  Engine.max_fps=30 if p.eco else 60
  tracks[0].volume_db=-15 if p.music else -80
@@ -61,20 +62,51 @@ func tex(s):
 func pic(s,r,c=Color.WHITE):draw_texture_rect(tex(s),r,false,c)
 func bg(i):return 'WORLD/'+str(i)
 func box(r,c):draw_rect(r,c)
+const sans=preload('res://ART/IMPERIAL/NotoSans-SemiBold.ttf')
+const family=['Inventory','Armory','Shop','Quests','Clan','Leaderboard','Season','Battle Pass','Daily Rewards','Featured Event','Mail','Friends','Settings','Modes','gold','silver','gems','back','pause','map','helm','boots','gloves','ingot','eye','sun','key','arrows']
+var angle=-.27
+var zoom_factor=1.
+var light_power=1.32
+var try_move=0.
+var opened=0.
+var pressed_key=''
+var press_time=-1.
+var stage_view
+var compare=false
+func emblem(key,r,col=Color.WHITE):
+ var s=key.replace(' ','_');pic('IMPERIAL/'+s if key in family else 'UI/'+s,r,col)
 func text(s,x,y,w,size=22,c=ivory,center=true):
+ var font=serif if size>=25 else sans
  var f=size
- while f>12 and serif.get_string_size(str(s),0,-1,f).x>w:f-=1
- draw_string(serif,Vector2(x+1,y+2),str(s),1 if center else 0,w,f,Color.BLACK)
- draw_string(serif,Vector2(x,y),str(s),1 if center else 0,w,f,c)
-func prose(s,x,y,w,size=20):draw_multiline_string(serif,Vector2(x,y),s,1,w,size,8,ivory)
-func panel(r,hot=false):
- box(r.grow(2),Color('100e0de9'));box(r,Color('9c591c') if hot else Color('201b18f5'))
- box(Rect2(r.position,Vector2(r.size.x,r.size.y*.46)),Color(1,.72,.39,.08));draw_rect(r,gold if hot else Color('9c7947'),false,2);draw_rect(r.grow(-5),Color('775735'),false,1)
- for v in [r.position+Vector2(7,7),r.end-Vector2(7,7),Vector2(r.end.x-7,r.position.y+7),Vector2(r.position.x+7,r.end.y-7)]:draw_circle(v,2,gold)
+ while f>14 and font.get_string_size(str(s),0,-1,f).x>w:f-=1
+ draw_string(font,Vector2(x,y+2),str(s),1 if center else 0,w,f,Color(0,0,0,.72))
+ draw_string(font,Vector2(x,y),str(s),1 if center else 0,w,f,c)
+func prose(s,x,y,w,size=20):draw_multiline_string(sans,Vector2(x,y),s,1,w,size,8,ivory)
+func plate(r,style='iron',tint=Color.WHITE,cut=10.):
+ var w=r.size.x;var h=r.size.y;var d=minf(cut,h*.31)
+ var pts=PackedVector2Array([Vector2(d,0),Vector2(w-d,0),Vector2(w,d),Vector2(w,h-d),Vector2(w-d,h),Vector2(d,h),Vector2(0,h-d),Vector2(0,d)])
+ var uv=PackedVector2Array()
+ for i in pts.size():uv.append(pts[i]/r.size);pts[i]+=r.position
+ draw_polygon(pts,PackedColorArray([tint]),uv,tex('IMPERIAL/'+style));draw_line(pts[0],pts[1],Color(1,.89,.69,.23*tint.a),2);draw_line(pts[4],pts[5],Color(0,0,0,.7*tint.a),3)
+func panel(r,hot=false):plate(r,'bronze' if hot else 'iron',Color(.74,.78,.81,.96),13)
 func btn(s,key,x,y,w,h=56,hot=false,size=21):
- var r=Rect2(x,y,w,h);panel(r,hot);text(s,x+12,y+h*.5+size*.34,w-24,size,ivory if hot else gold);buttons.append([r,key])
+ var r=Rect2(x,y,w,h);buttons.append([r,key]);var down=key==pressed_key and t-press_time<.135
+ var off=key in ['Mail','Friends','Clan','Leaderboard','Siege Warfare','Survival'] or s=='Locked' or s=='Claimed'
+ var icon=key if key in family else {'continue':'Modes','Controls':'Settings','Help':'Quests','About':'Season','buy':'gold','equip':'Armory','upgrade':'heavy','turn':'arrows','zoom':'eye','light':'sun','preview':'hit','Story Campaign':'map','resume':'Modes','home':'Season','Records':'Quests','next':'Modes','compare':'arrows'}.get(key,'')
+ if key in ['back','pause']:s=''
+ if down:r=r.grow(-2);r.position.y+=2
+ var lit=r.has_point(get_viewport().get_mouse_position())
+ var color=Color(.64,.69,.74) if off else (Color(.8,.78,.75) if down else (Color(1.2,1.14,1.05) if lit else Color.WHITE))
+ plate(r,'bronze' if hot else 'iron',color,24 if key=='Modes' else 10)
+ if hot:draw_line(Vector2(x+24,y+4),Vector2(x+w-24,y+4),Color('ffdda3'),2)
+ var pad=14.;var fg=Color('a1a5a4') if off else ivory
+ if icon!='':
+  var dim=minf(h*.67,54);var px=x+(w-dim)*.5 if s=='' else x+pad
+  emblem(icon,Rect2(px,r.get_center().y-dim*.5,dim,dim),fg);pad+=dim+9
+ if s!='':text(s,x+pad,r.get_center().y+size*.34,w-pad-12,size,fg,icon=='' or hot)
+ if key=='Daily Rewards' and date not in p.days and p.days.size()<7:draw_circle(Vector2(x+w-15,y+14),5,Color('d97343'))
 func bar(x,y,w,f,col=gold):
- box(Rect2(x,y,w,7),Color('100d0b'));box(Rect2(x,y,w*clampf(f,0,1),7),col)
+ box(Rect2(x,y,w,8),Color('110f0d'));box(Rect2(x,y,w*clampf(f,0,1),7),col);draw_line(Vector2(x,y),Vector2(x+w*clampf(f,0,1),y),Color(1,1,1,.37),1)
 func sprite(a,j,pos,h,face=1,tint=Color.WHITE,angle=0.):
  var sheet=sheets[a];var cols=int(sheet.get_width()/256);j=clampi(j,0,cols*4-1)
  draw_set_transform(pos,angle,Vector2(face*h/124.,h/124.));draw_texture_rect_region(sheet,Rect2(-128,-143,256,144),Rect2(j%cols*256,int(j/cols)*144,256,144),tint);draw_set_transform(Vector2.ZERO)
