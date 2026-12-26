@@ -1,0 +1,114 @@
+extends Node2D
+const chapters=['The Awakening','The Buried Kingdom','The Silent Fortress','The Forgotten Passage','The Last Outpost','The First Revelation']
+const places=['Ancient Burial Tomb','Ruined Outer City','Silent Fortress','Forgotten Passage','Last Imperial Outpost','Sealed Imperial Chamber']
+const goals=['Find the sun seal','Unbar the city bridge','Unlock the war archive','Align the river gears','Break the last patrol','Defeat the Guardian']
+const opening=['Stone above me. A sword beside me. Why is my name missing from the lid?','An empty market. The bread turned to ash before anyone came back.','No sentries on the walls. Someone is searching the barracks below.','That sound again. A wheel turning under the bones of the city.','Beyond the watchfires, a field of broken siege engines. I know this place.','Six empty thrones. One last oath still standing guard.']
+const records=['A sun cut into my coffin. The same scar burns beneath my glove.','An evacuation order dated three days BEFORE the Great War reached the city.','CLASSIFIED: Keep the bearer alive. My pulse stains the ink blue.','A flash of memory: my combat brother holding my wrists. A mask of iron.','My signature on the volunteer roll. They called me the vessel, not a soldier.','Great War, final dispatch: transfer completed. One imperial soldier made a vessel to save the empire. The next page was torn out.']
+const whispers=['My old drill: never turn your back to the eastern gate.','Every cart left by the same tunnel. No children on the casualty list.','A prisoner’s tally stops on the night the torches turned blue.','Someone scratched my name out of the stone, letter by letter.','Two swords crossed beneath a mask. We once shared this mark.','The chamber was sealed from the inside.']
+const codes=['1','21','312','231','132','321']
+const foes=['Fallen soldier','Ruin guard','Hunter','Armored soldier','Corrupted','Chamber Guardian']
+const goods=['Service sword','Twin daggers','Leather brigandine','Field tonic','Iron','Archive key','Sun emblem','Ash spear','Battle axe','Shield','Bracers','Helm','Greaves','Boots']
+const desc=['Balanced blade. Hold for a heavy cut.','Two fast blades. Shorter reach.','Reduces incoming damage by 5.','Restore 45 health in battle.','Temper weapons in the armory.','Opens the military archive.','Golden halo for the bearer.','Thrusting weapon','Heavy cleaving weapon','Off-hand defense','Forearm protection','Head protection','Leg protection','Foot protection']
+const types=['Weapons','Weapons','Armor','Consumables','Materials','Quest items','Cosmetics','Weapons','Weapons','Shields','Armor','Armor','Armor','Armor']
+const price=[0,45,65,12,8,0,80]
+const serif=preload('res://ART/UI/NotoSerif-Bold.ttf')
+const gold=Color('e5bd78')
+const ivory=Color('fff2d2')
+const teal=Color('89ded0')
+var p={'gold':0,'silver':0,'gems':0,'xp':0,'kills':0,'deaths':0,'done':0,'secret':[],'pages':[],'claimed':[],'days':[],'bag':[1,0,0,1,0,0,0],'blade':0,'armor':false,'aura':false,'level':0,'choice':'','music':true,'sound':true,'eco':false,'swap':false,'large':false,'daily':'','count':0,'checkpoint':-1}
+var page='Court'
+var idx=0
+var t=0.
+var buttons=[]
+var fingers={}
+var textures={}
+var sheets=[]
+var notice=''
+var until=0.
+var tracks=[]
+var date=Time.get_date_string_from_system()
+func _ready():
+ var cfg=ConfigFile.new()
+ if cfg.load('user://empire.cfg')==OK:
+  for k in p:p[k]=cfg.get_value('profile',k,p[k])
+ for s in ['01_QUICK_SLASH','02_HEAVY_DOWNWARD_SLASH','03_RISING_SLASH','04_SPINNING_ATTACK','05_THREE_HIT_COMBO','06_AERIAL_ATTACK','07_DAGGER_CROSS','08_SWORD_THRUST']:
+  sheets.append(load('res://ART/HERO/PR_HERO_ATK_'+s+'.png'))
+ for i in 8:
+  var a=AudioStreamPlayer.new()
+  add_child(a);tracks.append(a)
+  a.stream=load('res://AUDIO/'+str(i)+'.wav') if i<6 else [preload('res://slam.wav'),preload('res://warp.wav')][i-6]
+  if i<2 and DisplayServer.get_name()!="headless":a.finished.connect(a.play.bind(0.0));a.play()
+ settings()
+func settings():
+ Engine.max_fps=30 if p.eco else 60
+ tracks[0].volume_db=-15 if p.music else -80
+ tracks[1].volume_db=-12 if p.sound else -80
+func fx(i):
+ if p.sound and DisplayServer.get_name()!="headless":
+  tracks[i].pitch_scale=randf_range(.92,1.08);tracks[i].volume_db=-9;tracks[i].play()
+func save():
+ var cfg=ConfigFile.new()
+ for k in p:cfg.set_value('profile',k,p[k])
+ if cfg.save('user://empire.cfg')!=OK:toast('Save failed')
+func toast(s):
+ notice=s;until=t+2.4
+func reward(g,x,iron=0):
+ p.gold+=g;p.xp+=x;p.silver+=int(x/2);p.bag[4]+=iron;save()
+func tex(s):
+ if not textures.has(s):textures[s]=load('res://ART/'+s+'.png')
+ return textures[s]
+func pic(s,r,c=Color.WHITE):draw_texture_rect(tex(s),r,false,c)
+func bg(i):return 'WORLD/'+str(i)
+func box(r,c):draw_rect(r,c)
+func text(s,x,y,w,size=22,c=ivory,center=true):
+ var f=size
+ while f>12 and serif.get_string_size(str(s),0,-1,f).x>w:f-=1
+ draw_string(serif,Vector2(x+1,y+2),str(s),1 if center else 0,w,f,Color.BLACK)
+ draw_string(serif,Vector2(x,y),str(s),1 if center else 0,w,f,c)
+func prose(s,x,y,w,size=20):draw_multiline_string(serif,Vector2(x,y),s,1,w,size,8,ivory)
+func panel(r,hot=false):
+ box(r.grow(2),Color('100e0de9'));box(r,Color('9c591c') if hot else Color('201b18f5'))
+ box(Rect2(r.position,Vector2(r.size.x,r.size.y*.46)),Color(1,.72,.39,.08));draw_rect(r,gold if hot else Color('9c7947'),false,2);draw_rect(r.grow(-5),Color('775735'),false,1)
+ for v in [r.position+Vector2(7,7),r.end-Vector2(7,7),Vector2(r.end.x-7,r.position.y+7),Vector2(r.position.x+7,r.end.y-7)]:draw_circle(v,2,gold)
+func btn(s,key,x,y,w,h=56,hot=false,size=21):
+ var r=Rect2(x,y,w,h);panel(r,hot);text(s,x+12,y+h*.5+size*.34,w-24,size,ivory if hot else gold);buttons.append([r,key])
+func bar(x,y,w,f,col=gold):
+ box(Rect2(x,y,w,7),Color('100d0b'));box(Rect2(x,y,w*clampf(f,0,1),7),col)
+func sprite(a,j,pos,h,face=1,tint=Color.WHITE,angle=0.):
+ var sheet=sheets[a];var cols=int(sheet.get_width()/256);j=clampi(j,0,cols*4-1)
+ draw_set_transform(pos,angle,Vector2(face*h/124.,h/124.));draw_texture_rect_region(sheet,Rect2(-128,-143,256,144),Rect2(j%cols*256,int(j/cols)*144,256,144),tint);draw_set_transform(Vector2.ZERO)
+func shadow(pos,w):
+ draw_set_transform(pos,0,Vector2(1,.16));draw_circle(Vector2.ZERO,w,Color(0,0,0,.48));draw_set_transform(Vector2.ZERO)
+func idle(pos,h):
+ shadow(pos,h*.39)
+ var b=sin(t*2.2);var shift=pow(maxf(0,sin(t*.9)),10)
+ if p.aura:draw_arc(pos-Vector2(0,h*.82),h*.26,0,TAU,50,gold,2)
+ var a=4 if p.blade else 0
+ var c=Color('ffddbb') if p.armor else Color.WHITE
+ var sc=h/124.
+ for i in 24:
+  var f=float(i)/24;var j=143-i*6
+  draw_texture_rect_region(sheets[a],Rect2(pos.x+sc*(-128+f*(2*b+shift*3)),pos.y-i*sc*(6+.045*b)-sc*(6.12+.045*b),256*sc,sc*(6.14+.045*b)),Rect2(0,j-6,256,6),c)
+func motes():
+ for i in (18 if p.eco else 65):
+  var q=fposmod(i*39+t*(7+i%18),720);draw_circle(Vector2(fposmod(i*179+sin(t+i)*11+t*6,1280),720-q),1+i%3*.45,Color(1,.8,.47,.35*sin(q/720*PI)))
+func court():
+ pic('WORLD/court',Rect2(-16+sin(t*.25)*9,-10,1312,742))
+ for side in [-1,1]:
+  var x=640+side*292+sin(t*.37)*6
+  draw_line(Vector2(x,512),Vector2(x,121),Color('483023'),5)
+  for i in 44:
+   var y=135+sin(t*3+i*.13)*i*.18
+   draw_line(Vector2(x+side*i*2,y),Vector2(x+side*i*2,y+105-i*.5),Color(.38+.09*sin(i*.21+t*3),.075,.05),3)
+  for i in 24:
+   var u=fposmod(i*.71+t*.24,1);draw_circle(Vector2(x+sin(i+u*6)*u*32,418-u*150),5+u*17,Color(.35,.32,.29,.08*(1-u)))
+  draw_line(Vector2(x,540),Vector2(x,433),Color('35221b'),9)
+  for i in 13:
+   var u=fposmod(t*1.3+i*.17,1);draw_circle(Vector2(x+sin(i+t*6)*6,433-u*42),10*(1-u),Color(1,.47+.4*u,.1,.72))
+  for i in 30:
+   var pt=Vector2(x+i*side*11,595+i%7*6);draw_line(pt,pt+Vector2(sin(t*2+i)*6,-12-i%16),Color('555332'),2)
+  pic('ENEMIES/0',Rect2(x-side*100+sin(t*.55)*24,385+sin(t*4),37,49),Color(.55,.5,.46,.67))
+ for i in 4:
+  var v=Vector2(fposmod(t*52+i*29,1800)-160,124+sin(t+i)*15);var d=sin(t*7+i)*5
+  draw_polyline(PackedVector2Array([v+Vector2(-8,d),v,v+Vector2(8,d)]),Color('353334'),2)
+ idle(Vector2(619,615),462);motes()
