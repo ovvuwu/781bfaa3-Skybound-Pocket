@@ -1,0 +1,195 @@
+extends 'res://SCRIPTS/combat.gd'
+# Logical viewport coordinates. Layout values are never raw device pixels.
+const layout={'stick':Vector3(175,545,99),'hit':Vector3(1118,524,67),'heavy':Vector3(1150,374,49),'jump':Vector3(986,586,55),'guard':Vector3(870,512,47),'dodge':Vector3(978,432,48),'use':Vector3(801,387,44),'tonic':Vector3(114,333,39),'slide':Vector3(340,570,41),'rise':Vector3(854,632,37),'spin':Vector3(1197,637,37)}
+const names={'hit':'Attack','heavy':'Heavy','guard':'Defend','use':'Use','jump':'Jump','slide':'Slide','dodge':'Dodge','rise':'Rise','spin':'Spin','tonic':'Heal','stick':'Joystick'}
+const priority=['use','guard','dodge','slide','jump','heavy','hit','rise','spin','tonic']
+var events=[]
+var stick_origin=Vector2.ZERO
+var knob=Vector2.ZERO
+var context_alpha=0.
+var edit_id=-666
+var edit_key='hit'
+var offset_touch=Vector2.ZERO
+var old_pos=Vector3.ZERO
+var bounds=Rect2(26,188,1228,510)
+var down_time=0.
+var down_used=false
+var last_run=0.
+
+var fading_label=''
+var context_label=''
+func _ready():
+ super._ready();init_layout();update_bounds();get_viewport().size_changed.connect(update_bounds)
+func update_bounds():
+ bounds=Rect2(26,188,1228,510)
+ if OS.has_feature('mobile'):
+  var area=DisplayServer.get_display_safe_area();var tr=get_viewport().get_screen_transform().affine_inverse()
+  var safe=Rect2(tr*Vector2(area.position),tr*Vector2(area.size)-tr.origin).grow(-8)
+  if safe.size.x>900 and safe.size.y>460:bounds=bounds.intersection(safe)
+func init_layout():
+ if not p.controls.has('pads'):
+  p.controls={'pads':layout.duplicate(),'preset':'Default','vibe':false,'float':false,'opacity':.84,'sens':1.,'dead':.17,'run':.78,'tol':10,'buffer':.30,'slide':true}
+func clear_input():
+ fingers.clear();analog=Vector2.ZERO;knob=Vector2.ZERO;events.clear();down_time=0;down_used=false;last_run=0.;edit_id=-666;buffered=false;chain=0.
+func go(s):
+ clear_input();super.go(s)
+func pad_data(k):
+ var z=p.controls.pads[k];var r=z.z+(4 if p.large else 0)
+ var pt=Vector2(1280-z.x if p.swap else z.x,z.y)
+ pt=pt.clamp(bounds.position+Vector2.ONE*r,bounds.end-Vector2.ONE*r)
+ return Vector3(pt.x,pt.y,r)
+func center(k):
+ var z=pad_data(k);return Vector2(z.x,z.y)
+func crowded(k):
+ for other in layout:
+  if k!=other and center(k).distance_to(center(other))<pad_data(k).z+pad_data(other).z+2:return true
+ return false
+func visible_pad(k):
+ if page=='Controls':return true
+ if k=='use':return context_label!=''
+ if k=='slide':return p.controls.slide
+ if k=='tonic':return p.bag[3]>0
+ return true
+func pick(pt):
+ var best='';var distance=INF
+ for k in layout:
+  if not visible_pad(k):continue
+  var d=pt.distance_to(center(k))-pad_data(k).z
+  if d<distance and d<=p.controls.tol:best=k;distance=d
+ return best
+func move_stick(pt):
+ knob=((pt-stick_origin)/pad_data('stick').z).limit_length(1.)
+ var amount=clampf((absf(knob.x)-p.controls.dead)*p.controls.sens/(1.-p.controls.dead),0,1)
+ analog=Vector2(sign(knob.x)*amount,knob.y)
+func release_id(id):
+ var k=fingers.get(id,'')
+ fingers.erase(id)
+ if k=='stick':analog=Vector2.ZERO;knob=Vector2.ZERO;down_time=0;down_used=false
+ if id==edit_id:
+  if crowded(edit_key):p.controls.pads[edit_key]=old_pos;toast('Keep controls separate')
+  else:p.controls.preset='Custom';save()
+  edit_id=-666
+func pointer(id,pt,down,drag=false):
+ if drag:
+  if id==edit_id:
+   var v=pt-offset_touch
+   p.controls.pads[edit_key]=Vector3(1280-v.x if p.swap else v.x,v.y,old_pos.z)
+   var fixed=center(edit_key);p.controls.pads[edit_key]=Vector3(1280-fixed.x if p.swap else fixed.x,fixed.y,old_pos.z)
+  elif fingers.get(id)=='stick':move_stick(pt)
+  return
+ if not down:release_id(id);return
+ release_id(id)
+ for a in buttons:
+  if a[0].has_point(pt):
+   if page=='Controls':edit(a[1])
+   else:call('action',a[1])
+   return
+ if page not in ['Controls','Field']:return
+ var k=pick(pt)
+ if page=='Controls':
+  if k!='' and edit_id==-666:edit_key=k;edit_id=id;old_pos=p.controls.pads[k];offset_touch=pt-center(k)
+  return
+ if p.controls.float and k=='' and pt.y>265 and ((pt.x<525 and not p.swap) or (pt.x>755 and p.swap)):k='stick'
+ if k=='stick':
+  if holding('stick'):return
+  fingers[id]=k;stick_origin=center(k)
+  if p.controls.float:stick_origin=pt
+  move_stick(pt)
+ elif k!='':queue_key(id,k)
+func queue_key(id,k):
+ if fingers.has(id):return
+ fingers[id]=k
+ if k in priority:events.append(k)
+func routine(dt):
+ if context_label!='':fading_label=context_label
+ context_alpha=move_toward(context_alpha,1. if context_label!='' else 0.,dt*9.)
+ var down=analog.y>.69 or holding('down')
+ if absf(axis_x())>=p.controls.run and grounded and absf(vel.x)>245:last_run=.18
+ else:last_run-=dt
+ if not down:down_time=0;down_used=false
+ elif ledge:
+  ledge=false;vel.y=110;drop_lock=.32;down_used=true
+ elif grounded and last_run>0 and not down_used:
+  down_time+=dt
+  if down_time>=.09:events.append('slide');down_used=true
+ var batch=events.duplicate();events.clear()
+ if dead>0 or stun>0:return
+ if batch.count('jump')>1:events.append('jump')
+ if 'use' in batch and context_label!='' and not ledge and slide<=0:
+  if atk!=1:
+   cancel();buzz(16);call('action','use');return
+ if 'guard' in batch and holding('guard') and grounded and slide<=0:
+  if can_cut():atk=-1;buffered=false;stage=0;chain=0.
+  if atk<0:fx(4);return
+ for k in priority:
+  if k not in batch or k in ['use','guard']:continue
+  if not available(k):continue
+  press(k)
+  if k=='jump' and not grounded and 'hit' in batch:press('hit')
+  return
+func available(k):
+ if dead>0 or stun>0:return false
+ match k:
+  'hit':return not ledge and slide<=0 and (atk<0 or (stage in [1,2] and length-elapsed<=minf(p.controls.buffer,length*.68)))
+  'jump':return (ledge or jumps<2 or grounded) and slide<=0 and (atk<0 or can_cut())
+  'guard':return grounded and slide<=0 and (atk<0 or can_cut())
+  'heavy','spin','rise':return grounded and atk<0 and slide<=0 and (k!='heavy' or not defending())
+  'dodge','slide':return grounded and slide<=0 and recovery<=0 and (atk<0 or can_cut())
+  'tonic':return hp<100
+  'use':return context_label!='' and not ledge and slide<=0 and atk!=1
+ return not ledge
+func draw_pads():
+ var editing=page=='Controls'
+ for k in layout:
+  if not visible_pad(k) and not (k=='use' and context_alpha>0):continue
+  var v=center(k);var r=pad_data(k).z;var lit=edit_key==k if editing else (holding(k) or pulse_pad.get(k,0)>t)
+  var valid=editing or available(k);var alpha=p.controls.opacity*(1. if valid or lit else .49)
+  if k=='use' and not editing:alpha*=context_alpha
+  if k=='stick' and not editing and holding(k):v=stick_origin.clamp(bounds.position+Vector2.ONE*r,bounds.end-Vector2.ONE*r)
+  if lit and k!='stick':r*=.94
+  var edge=Color('ffd888') if lit else (Color('b49a69') if valid else Color('90877d'))
+  draw_circle(v,r,Color(Color('8a5629') if lit else Color('191614'),alpha*.89));draw_arc(v,r,0,TAU,48,Color(edge,alpha),2.6,true);draw_arc(v,r-5,3.55,5.97,25,Color(ivory,.5*alpha),1.5,true)
+  if k=='stick':
+   var thumb=v+knob*r*.67;draw_circle(thumb,r*.38,Color(.38,.27,.17,alpha));draw_arc(thumb,r*.38,0,TAU,32,Color(edge,alpha),2)
+   for a in [0.,PI,PI/2]:
+    var d=Vector2.from_angle(a);draw_polyline(PackedVector2Array([v+d*r*.65+d.orthogonal()*8,v+d*r*.76,v+d*r*.65-d.orthogonal()*8]),Color(edge,alpha),3)
+  else:
+   var size=r*1.03;pic('UI/'+k,Rect2(v-Vector2(size*.5,size*.68),Vector2.ONE*size),Color(1,1,1,alpha))
+   var label=names[k]
+   if not editing and k=='jump' and ledge:label='Climb'
+   if not editing and k=='use':label=fading_label
+   draw_string(serif,v+Vector2(-r,r*.63),label,1,r*2,int(r*.31),Color(ivory,alpha))
+func edit(k):
+ var c=p.controls
+ match k:
+  'back':save();go('Settings');return
+  'Default','Combat','Reset':
+   var prior=p.controls.duplicate(true);p.controls={};init_layout();c=p.controls
+   if k!='Reset':
+    for prop in prior:
+     if prop not in ['pads','preset']:c[prop]=prior[prop]
+   else:p.swap=false;p.large=false
+   if k=='Combat':c.preset=k;c.pads.hit.z=75;c.pads.guard.z=56
+  'Custom':c.preset=k
+  'float','vibe','slide':c[k]=not c[k]
+  'size+','size-':
+   var old=c.pads[edit_key];var v=old;v.z=clampf(v.z+(5 if k=='size+' else -5),34,124 if edit_key=='stick' else 88);c.pads[edit_key]=v
+   if crowded(edit_key):c.pads[edit_key]=old;toast('Move the adjacent control first')
+   else:c.preset='Custom'
+  _:
+   var limits={'sens':[.7,1.6,.1],'dead':[.05,.35,.05],'opacity':[.4,1.,.1],'run':[.55,.95,.05],'tol':[0,22,2],'buffer':[.15,.45,.05]}
+   if limits.has(k):
+    var l=limits[k];c[k]+=l[2]
+    if c[k]>l[1]+.001:c[k]=l[0]
+ save()
+func editor():
+ pic(bg(2),Rect2(0,0,1280,720),Color(.26,.23,.21));var c=p.controls
+ for i in 5:
+  var k=['back','Default','Combat','Custom','Reset'][i];btn('‹ Settings' if i==0 else k,k,18+i*155,12,145,52,c.preset==k,18)
+ text(names[edit_key],810,46,180,20,gold);btn('Size -','size-',998,12,120,52);btn('Size +','size+',1128,12,131,52)
+ for i in 9:
+  var k=['float','vibe','slide','opacity','sens','dead','run','tol','buffer'][i]
+  var value=('On' if c[k] else 'Off') if i<3 else ('%.2f'%c[k])
+  btn(['Floating','Vibration','Slide pad','Opacity','Sensitivity','Dead zone','Run','Tolerance','Buffer'][i]+' '+value,k,12+i*140,76,135,55,false,16)
+ text('Drag to move   /   Tap a pad to resize   /   Tap a value to cycle',140,176,1000,20)
+ draw_pads()

@@ -8,14 +8,14 @@ const whispers=['My old drill: never turn your back to the eastern gate.','Every
 const codes=['1','21','312','231','132','321']
 const foes=['Fallen soldier','Ruin guard','Hunter','Armored soldier','Corrupted','Chamber Guardian']
 const goods=['Service sword','Twin daggers','Leather brigandine','Field tonic','Iron','Archive key','Sun emblem','Ash spear','Battle axe','Shield','Bracers','Helm','Greaves','Boots']
-const desc=['Balanced blade. Hold for a heavy cut.','Two fast blades. Shorter reach.','Reduces incoming damage by 5.','Restore 45 health in battle.','Temper weapons in the armory.','Opens the military archive.','Golden halo for the bearer.','Thrusting weapon','Heavy cleaving weapon','Off-hand defense','Forearm protection','Head protection','Leg protection','Foot protection']
+const desc=['Balanced blade. Use Hammer for heavy.','Two fast blades. Shorter reach.','Reduces incoming damage by 5.','Restore 45 health in battle.','Temper weapons in the armory.','Opens the military archive.','Golden halo for the bearer.','Long thrust • provisional rig','Slow cleave • provisional rig','Off-hand defense','Forearm protection','Head protection','Leg protection','Foot protection']
 const types=['Weapons','Weapons','Armor','Consumables','Materials','Quest items','Cosmetics','Weapons','Weapons','Shields','Armor','Armor','Armor','Armor']
-const price=[0,45,65,12,8,0,80]
+const price=[0,45,65,12,8,0,80,55,65]
 const serif=preload('res://ART/UI/NotoSerif-Bold.ttf')
 const gold=Color('e5bd78')
 const ivory=Color('fff2d2')
 const teal=Color('89ded0')
-var p={'gold':0,'silver':0,'gems':0,'xp':0,'kills':0,'deaths':0,'done':0,'secret':[],'pages':[],'claimed':[],'days':[],'bag':[1,0,0,1,0,0,0],'blade':0,'armor':false,'aura':false,'level':0,'choice':'','music':true,'sound':true,'eco':false,'swap':false,'large':false,'daily':'','count':0,'checkpoint':-1}
+var p={'controls':{},'gold':0,'silver':0,'gems':0,'xp':0,'kills':0,'deaths':0,'done':0,'secret':[],'pages':[],'claimed':[],'days':[],'bag':[1,0,0,1,0,0,0],'blade':0,'armor':false,'aura':false,'level':0,'choice':'','music':true,'sound':true,'eco':false,'swap':false,'large':false,'daily':'','count':0,'checkpoint':-1}
 var page='Court'
 var idx=0
 var t=0.
@@ -31,6 +31,7 @@ func _ready():
  var cfg=ConfigFile.new()
  if cfg.load('user://empire.cfg')==OK:
   for k in p:p[k]=cfg.get_value('profile',k,p[k])
+ while p.bag.size()<9:p.bag.append(0)
  for s in ['01_QUICK_SLASH','02_HEAVY_DOWNWARD_SLASH','03_RISING_SLASH','04_SPINNING_ATTACK','05_THREE_HIT_COMBO','06_AERIAL_ATTACK','07_DAGGER_CROSS','08_SWORD_THRUST']:
   sheets.append(load('res://ART/HERO/PR_HERO_ATK_'+s+'.png'))
  for i in 8:
@@ -83,6 +84,7 @@ func idle(pos,h):
  shadow(pos,h*.39)
  var b=sin(t*2.2);var shift=pow(maxf(0,sin(t*.9)),10)
  if p.aura:draw_arc(pos-Vector2(0,h*.82),h*.26,0,TAU,50,gold,2)
+ if p.blade in [7,8]:pole(pos,h,p.blade,1,-1.,-1,0,false,false);return
  var a=4 if p.blade else 0
  var c=Color('ffddbb') if p.armor else Color.WHITE
  var sc=h/124.
@@ -112,3 +114,26 @@ func court():
   var v=Vector2(fposmod(t*52+i*29,1800)-160,124+sin(t+i)*15);var d=sin(t*7+i)*5
   draw_polyline(PackedVector2Array([v+Vector2(-8,d),v,v+Vector2(8,d)]),Color('353334'),2)
  idle(Vector2(619,615),462);motes()
+# Temporary articulated polearm over the supplied unarmed turnaround.
+func pole(v,h,w,dir,u,kind,step,low,guard):
+ var spear=w==7;var a=-.74 if spear else -1.1;var offset=0.;var scale_factor=h/124.
+ if u>=0:
+  var f=smoothstep(.14,.6,u)*(1.-smoothstep(.63,1.,u))
+  if spear:
+   offset=f*(67 if kind==1 else 42);a=lerpf(a,[.01,-.17,.12][maxi(0,step-1)],f)
+  else:a=lerpf(-2.23,.66,f) if step!=2 else lerpf(.84,-1.,f)
+  if kind==5:a=lerpf(-1.1,.87,smoothstep(0,.38,u))
+  if kind==3:a=u*TAU-PI
+  if kind==2:a=lerpf(.8,-1.4,u)
+ elif guard:a=-1.45
+ draw_set_transform(v,0,Vector2(dir,1)*scale_factor)
+ var lift=30 if low else 0
+ draw_texture_rect(tex('HERO/side'),Rect2(-24,-124+lift,46,124-lift),false)
+ var hand=Vector2(23+offset,-62+lift*.6)
+ draw_line(Vector2(0,-88+lift*.6),hand,Color('6f4731'),11)
+ var d=Vector2.from_angle(a);var normal=d.orthogonal();var tip=hand+d*(126 if spear else 101)
+ draw_line(hand-d*(58 if spear else 24),tip,Color('61391f'),7);draw_line(hand-d*22,tip,gold,2)
+ draw_circle(hand,6,Color('9c6542'))
+ if spear:draw_colored_polygon(PackedVector2Array([tip+d*27,tip+normal*7,tip-d*12,tip-normal*7]),ivory)
+ else:draw_colored_polygon(PackedVector2Array([tip+d*8,tip+d*18+normal*35,tip-d*25+normal*32,tip-d*16,tip-normal*17]),ivory)
+ draw_set_transform(Vector2.ZERO)

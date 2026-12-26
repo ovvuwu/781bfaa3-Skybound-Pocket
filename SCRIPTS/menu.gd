@@ -40,16 +40,17 @@ func stock():
  var x=555 if arm else 75
  for i in 7:
   var n=i+tab*7
-  var title=goods[n]+('   × '+str(p.bag[n]) if n<7 else '   •   Soon')
+  var title=goods[n]+('   × '+str(p.bag[n]) if n<9 else '   •   Soon')
   btn(title,'item'+str(n),x,108+i*68,314,60,selected==n)
  btn('‹   More equipment   ›','more',x,596,314)
  var z=891 if arm else 555;var w=340 if arm else 620
  panel(Rect2(z,109,w,544));text(types[selected],z,165,w,22,gold);text(goods[selected],z,221,w,30)
- if not arm:sprite(4 if selected==1 else 0,0,Vector2(z+w/2,394),145)
+ if not arm and selected in [7,8]:pole(Vector2(z+w/2,394),144,selected,1,-1.,-1,0,false,false)
+ elif not arm:sprite(4 if selected==1 else 0,0,Vector2(z+w/2,394),145)
  prose(desc[selected],z+16,430,w-32,19)
- if selected>=7 or (shop and not price[selected]):text('COMING SOON' if selected>=7 else 'Not for sale',z,514,w)
+ if selected>=9 or (shop and not price[selected]):text('COMING SOON' if selected>=9 else 'Not for sale',z,514,w)
  elif shop:btn('Buy   •   %d gold'%price[selected],'buy',z+20,473,w-40,58,true)
- elif selected in [0,1,2,6] and p.bag[selected]:btn('Equipped' if (selected==p.blade or (selected==2 and p.armor) or (selected==6 and p.aura)) else 'Equip','equip',z+20,473,w-40,58,true)
+ elif selected in [0,1,2,6,7,8] and p.bag[selected]:btn('Equipped' if (selected==p.blade or (selected==2 and p.armor) or (selected==6 and p.aura)) else 'Equip','equip',z+20,473,w-40,58,true)
  else:text('In battle: Tonic' if selected==3 else 'Inspect only',z,510,w)
  if arm:btn('Temper +%d   /   3 iron + 10 silver'%p.level,'upgrade',z+13,563,w-26)
  if shop:text('Real purchases unavailable',z,598,w,18)
@@ -64,11 +65,12 @@ func menus():
    idle(Vector2(348,583),430);text('EXILE   /   '+('Veteran' if p.done else 'Former soldier'),580,192,600,32,gold);text('Level %d     •     %d XP'%[1+int(p.xp/100),p.xp],580,262,600);bar(660,289,440,p.xp%100/100.)
    for i in 5:text(['Enemies defeated: '+str(p.kills),'Deaths: '+str(p.deaths),'Chapters: %d / 6'%p.done,'Records: '+str(p.pages.size()),'Badge: Archivist' if p.secret.size()==6 else 'Archivist: %d / 6'%p.secret.size()][i],580,352+i*57,600)
   'Settings':
+   btn('Customize controls','Controls',689,414,401,72,true)
    for i in 5:
     var k=['music','sound','eco','swap','large'][i];btn(['Music','Audio effects','Graphics: Eco 30 FPS','Controls: swap sides','Controls: larger pads'][i]+('   ON' if p[k] else '   OFF'),'opt'+k,150,135+i*93,470,72)
    for i in 3:
     var s=['Language','Help','About'][i];btn(s,s,689,135+i*93,401,72)
-  'Help','About':prose('Move: A / D. Jump twice: Space. Shift slides. Hold guard with F. Tap J to cut, tap again in recovery for a combo. Hold J for heavy. K rises, L spins. E interacts. Find the seal code, then tap the numbered stones in order. Leap to the upper path for lost records. Esc pauses.' if page=='Help' else 'The Forgotten Civilization   /   Book I\nAn offline story of a former soldier and a fallen empire.\nGodot 4.7   •   Development build',255,214,770,25)
+  'Help','About':prose('Move: A / D. Jump twice: Space. Shift slides; X dodges. Hold guard with F. Tap J to cut, tap again in recovery for a combo. H for heavy. K rises, L spins. E interacts. Find the seal code, then tap the numbered stones in order. Leap to the upper path for lost records. Esc pauses.' if page=='Help' else 'The Forgotten Civilization   /   Book I\nAn offline story of a former soldier and a fallen empire.\nGodot 4.7   •   Development build',255,214,770,25)
   'Season','Featured Event':
    pic(bg(4),Rect2(295,108,690,337));text('SEASON 01   /   THE FALLEN EMPIRE' if page=='Season' else 'RELIC HUNT   /   Find hidden records',200,496,880,28);bar(340,534,600,(p.done if page=='Season' else p.secret.size())/6.);btn('Battle Pass' if page=='Season' else 'Quests','Battle Pass' if page=='Season' else 'Quests',440,584,400)
   'Battle Pass':
@@ -101,7 +103,7 @@ func menu_action(k):
   elif p.bag[selected] and selected not in [3,4]:toast('Already owned')
   else:p.gold-=price[selected];p.bag[selected]+=1;save();toast('Added to inventory')
  elif k=='equip':
-  if selected<2:p.blade=selected
+  if selected in [0,1,7,8]:p.blade=selected
   elif selected==2:p.armor=not p.armor
   else:p.aura=not p.aura
   save();toast('Loadout updated')

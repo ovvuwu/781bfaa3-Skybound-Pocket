@@ -1,4 +1,4 @@
-extends 'res://SCRIPTS/combat.gd'
+extends 'res://SCRIPTS/player_input_manager.gd'
 var floors=[]
 var cam=0.
 var code=''
@@ -10,7 +10,7 @@ var rest=false
 var hint=''
 var here=''
 const groups=[[0],[0,2],[1,3],[4,2,4],[3,2,1],[5]]
-const keys={KEY_A:'left',KEY_D:'right',KEY_SPACE:'jump',KEY_SHIFT:'slide',KEY_F:'guard',KEY_J:'hit',KEY_K:'rise',KEY_L:'spin',KEY_E:'use',KEY_Q:'tonic'}
+const keys={KEY_A:'left',KEY_D:'right',KEY_SPACE:'jump',KEY_X:'dodge',KEY_S:'down',KEY_H:'heavy',KEY_SHIFT:'slide',KEY_F:'guard',KEY_J:'hit',KEY_K:'rise',KEY_L:'spin',KEY_E:'use',KEY_Q:'tonic'}
 func begin(n,resume=false):
  idx=n;code='';unlocked=false;read=false;wave=0;pulse=0.;world_time=0.;rest=resume and p.checkpoint==idx
  var y=[528,457,516,418,481,517][idx]
@@ -30,10 +30,10 @@ func begin(n,resume=false):
   if groups[idx].size()>2:spawn(2880,550,groups[idx][2])
  reset_actor();prompt();go('Field');toast(opening[idx]);until=t+5;tracks[1].pitch_scale=.73+idx*.085
 func reset_actor():
- cancel();dead=0.;hp=100;stun=0.;inv=1.;vel=Vector2.ZERO;pos=Vector2(2290 if rest else 152,550);grounded=true;face=1;jumps=0;cam=maxf(0,pos.x-430)
+ clear_input();cancel();dead=0.;hp=100;stun=0.;inv=1.;vel=Vector2.ZERO;pos=Vector2(2290 if rest else 152,550);grounded=true;face=1;jumps=0;cam=maxf(0,pos.x-430)
 func prompt():
  here='';hint=goals[idx]
- if idx==0 and pos.x>=410 and pos.x<925:hint='Cut: tap twice for combo, hold for heavy'
+ if idx==0 and pos.x>=410 and pos.x<925:hint='Tap Attack in rhythm   •   Hammer: heavy'
  if idx==0 and pos.x<410:hint='Move right   •   Jump twice to reach the ledge'
  if absf(pos.x-470)<95 and idx==0 and not p.bag[1]:here='daggers';hint='Abandoned blades'
  if absf(pos.x-1635)<156 and pos.y<248 and idx not in p.secret:here='hidden';hint='Lost record'
@@ -45,6 +45,7 @@ func prompt():
   elif idx==2 and not p.bag[5]:hint='Find the key above the barracks'
   else:here='lock';hint='Turn the seals'
  if pos.x>4090 and unlocked:here='exit';hint='Enter the passage'
+ context_label={'exit':'Enter','record':'Read','key':'Take','daggers':'Take','lock':'Open','hidden':'Read'}.get(here,'')
 func use():
  match here:
   'daggers':p.bag[1]=1;save();toast('Twin daggers   /   Equip in Armory')
@@ -73,22 +74,27 @@ func traverse(dt):
   return
  fight(dt)
  if dead>0:return
- var axis=int(holding('right'))-int(holding('left'))
+ var axis=axis_x()
  if ledge:
-  if axis==-face:ledge=false;vel.y=90
+  if axis*face<-.4:ledge=false;vel.y=90;drop_lock=.3
   else:return
- if axis and atk<0 and stun<=0 and slide<=0:face=axis
- if stun<=0:vel.x=move_toward(vel.x,axis*(90 if holding('guard') or (atk>=0 and grounded) else 344),2600*dt)
- if slide>0:vel.x=face*562
+ if axis and atk<0 and stun<=0 and slide<=0 and not defending():face=sign(axis)
+ var speed=344. if absf(axis)>=p.controls.run else 218.*absf(axis)/p.controls.run
+ if defending():speed=91.*absf(axis)
+ elif grounded and atk>=0:speed=minf(speed,87. if atk==1 else 292.)
+ if stun<=0:vel.x=move_toward(vel.x,sign(axis)*speed,2600*dt)
+ if slide>0:vel.x=face*(621 if evasion else 490)
  grace-=dt;var old=pos;vel.y=minf(1080,vel.y+1580*dt);pos+=vel*dt;pos.x=clampf(pos.x,44,4370 if unlocked else 3970);grounded=false
  for f in floors:
   if pos.x>=f[0]-9 and pos.x<=f[0]+f[2]+9 and vel.y>=0 and old.y<=f[1]+.1 and pos.y>=f[1]:
    grounded=true;grace=.11;jumps=0;pos.y=f[1];vel.y=0
-   if atk==5:atk=-1
+   if atk==5:
+    if strike==0:deal();strike=1
+    atk=-1
    if absf(vel.x)>86 and t-last_step>.31:last_step=t;fx(4)
    break
-  if vel.y>0 and axis and atk<0 and absf(pos.x-(f[0] if axis>0 else f[0]+f[2]))<6 and pos.y>f[1]+18 and pos.y<f[1]+78:
-   ledge=true;vel=Vector2.ZERO;pos.y=f[1]+56;toast('Jump to climb');break
+  if drop_lock<=0 and slide<=0 and stun<=0 and vel.y>0 and absf(axis)>.1 and atk<0 and absf(pos.x-(f[0] if axis>0 else f[0]+f[2]))<6 and pos.y>f[1]+18 and pos.y<f[1]+78:
+   face=sign(axis);ledge=true;vel=Vector2.ZERO;pos.y=f[1]+56;toast('Jump to climb');break
  if not grounded and grace<=0 and jumps==0:jumps=1
  if pos.y>728:inv=0.;hp=1;hurt(250,1);return
  if idx in [1,2,3,4] and absf(pos.x-2610)<48 and pos.y>514 and fmod(world_time,2.8)>1.54:hurt(18,-1)
@@ -101,10 +107,6 @@ func traverse(dt):
    rest=true;hp=100;toast('Checkpoint • Health restored')
    if idx==current():p.checkpoint=idx;save()
  cam=lerpf(cam,clampf(pos.x-466,0,3192),1-exp(-dt*8));prompt()
-func pad(s,k,x,y,r):
- if p.swap:x=1280-x
- if p.large:r+=6
- var v=Vector2(x,y);draw_circle(v,r,Color('885326eb') if holding(k) else Color('131412c9'));draw_arc(v,r,0,TAU,40,gold,2);text(s,x-r+4,y+6,r*2-8,19);buttons.append([Rect2(x-r,y-r,2*r,2*r),k])
 func field():
  pic(bg(idx),Rect2(-cam*.125,-40,1696,796),Color(.87,.85,.83));motes()
  for f in floors:
@@ -129,9 +131,8 @@ func field():
  if impact>0:box(Rect2(0,0,1280,720),Color(1,.8,.4,impact))
  panel(Rect2(18,16,342,78));text(goods[p.blade]+'   /   '+str(hp)+' HP',24,50,327,19);bar(39,67,296,hp*.01,Color('c34531'))
  panel(Rect2(381,16,705,62));text('%02d   /   '%[idx+1]+hint,395,55,676,21);btn('II','pause',1162,15,93,67)
- pad('‹','left',94,620,58);pad('›','right',236,620,58);pad('Slide','slide',153,487,43);pad('Guard','guard',894,630,44);pad('Cut','hit',1167,602,69);pad('Jump','jump',1028,620,54);pad('Rise','rise',1060,476,43);pad('Spin','spin',1191,447,43)
- if p.bag[3]>0:pad('Heal','tonic',78,348,39)
- if here!='':pad('Use','use',935,481,52)
+ draw_pads()
+ if ledge:text('Jump to climb   /   Down to drop',386,158,508,23,gold)
 func overlay():
  pic(bg(idx),Rect2(0,0,1280,720),Color(.46,.43,.4));panel(Rect2(129,103,1022,509));text(chapters[idx],185,166,910,32,gold)
  match page:
@@ -157,7 +158,7 @@ func action(k):
   'continue':begin(current(),true)
   'home':go('Court');tracks[1].pitch_scale=1.
   'resume':go('Field')
-  'pause':cancel();go('Pause')
+  'pause':go('Pause')
   'use':
    if hp>0:use()
   'hide','keep':p.choice=k;finish()
@@ -176,43 +177,36 @@ func action(k):
    elif page=='Field':press(k)
    else:menu_action(k)
 func _input(e):
- var id=-1;var k='';var down=false
  if e is InputEventKey:
   if e.echo:return
   if e.keycode==KEY_ESCAPE and e.pressed:
    if page=='Field':action('pause')
    elif page in ['Pause','Mechanism','Inscription']:go('Field')
+   elif page=='Controls':edit('back')
    elif page not in ['Chapter complete','The order']:menu_action('back')
    return
   if page!='Field' or not keys.has(e.keycode):return
-  k=keys[e.keycode];id=-int(e.keycode)-10;down=e.pressed
- elif e is InputEventScreenTouch or e is InputEventMouseButton:
-  if e is InputEventScreenTouch:id=e.index
-  down=e.pressed
-  if down:
-   for a in buttons:
-    if a[0].has_point(e.position):k=a[1];break
- elif e is InputEventScreenDrag:
-  if fingers.get(e.index,'') in ['left','right','neutral']:
-   fingers[e.index]='neutral'
-   for a in buttons:
-    if a[1] in ['left','right'] and a[0].has_point(e.position):fingers[e.index]=a[1]
-  return
- else:return
- if down and k!='':fingers[id]=k;action(k)
- elif not down:
-  if page=='Field':release(fingers.get(id,''))
-  fingers.erase(id)
+  var id=-int(e.keycode)-10
+  if e.pressed:queue_key(id,keys[e.keycode])
+  else:release_id(id)
+ elif e is InputEventScreenTouch:
+  if e.canceled:release_id(e.index)
+  else:pointer(e.index,e.position,e.pressed)
+ elif e is InputEventScreenDrag:pointer(e.index,e.position,true,true)
+ elif e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT:pointer(-1,e.position,e.pressed)
+ elif e is InputEventMouseMotion and (fingers.has(-1) or edit_id==-1):pointer(-1,e.position,true,true)
 func _notification(what):
  if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED,NOTIFICATION_WM_GO_BACK_REQUEST]:
-  fingers.clear()
+  clear_input()
   if page=='Field':action('pause')
 func _physics_process(dt):
+ if page=='Field':routine(dt)
  if page=='Field':traverse(dt)
 func _process(dt):t+=dt;queue_redraw()
 func _draw():
  buttons.clear()
  if page=='Field':field()
+ elif page=='Controls':editor()
  elif page in ['Pause','Inscription','Mechanism','Chapter complete','The order']:overlay()
  else:menus()
  if t<until:panel(Rect2(171,105,938,57));text(notice,186,141,908,20)
