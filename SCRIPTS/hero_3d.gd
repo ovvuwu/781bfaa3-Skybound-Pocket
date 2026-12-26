@@ -13,13 +13,33 @@ func material(key):
   m.albedo_texture=reference;m.albedo_color=Color(.98,.98,.98);m.roughness=.84 if key=='linen' else .59;m.metallic=.32 if key=='trim' else 0.
  else:
   m.albedo_color=Color(key);m.roughness=.43 if key in ['b49a69','86939e','4c5158'] else .78;m.metallic=.68 if m.roughness<.5 else 0.
+ var grain='weave' if key=='linen' else ('steel' if m.metallic>.1 else 'hide')
+ if key!='skin':
+  var surface=load('res://ART/IMPERIAL/'+grain+'_detail.png');m.detail_enabled=true;m.detail_blend_mode=BaseMaterial3D.BLEND_MODE_MUL;m.detail_normal=surface;m.detail_uv_layer=BaseMaterial3D.DETAIL_UV_2;m.uv2_scale=Vector3.ONE*(7. if key in ['linen','hide'] else 1.);m.roughness_texture=surface;m.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_ALPHA;m.roughness=minf(1.,m.roughness*1.28)
+ if key=='skin':m.metallic=0.;m.roughness=.71;m.albedo_color=Color('efdcc9')
+ if key=='86939e':m.metallic=.8;m.roughness=.74
  mats[key]=m;return m
 func bone(id,parent,x,y,z=0.):
  var i=add_bone(id);var pt=Vector3(x,y,z);origin[id]=pt
  if parent!='':set_bone_parent(i,find_bone(parent));pt-=origin[parent]
  set_bone_rest(i,Transform3D(Basis.IDENTITY,pt));reset_bone_pose(i)
  var mount=BoneAttachment3D.new();mount.name=id+'Mount';add_child(mount);mount.bone_idx=i;joints[id]=mount
-func turn(id,x=0.,y=0.,z=0.):set_bone_pose_rotation(find_bone(id),Quaternion.from_euler(Vector3(x,y,z)))
+var weight=1.
+var gait=0.
+var prev_clock=-1.
+var previous_field=false
+var landing=0.
+var airborne=false
+var stance=0.
+var tip=Vector3.ZERO
+var trail=[]
+var last_attack=-1
+var last_phase=0.
+func turn(id,x=0.,y=0.,z=0.):
+ var i=find_bone(id);var target=Quaternion.from_euler(Vector3(x,y,z))
+ set_bone_pose_rotation(i,get_bone_pose_rotation(i).slerp(target,weight).normalized())
+func sample_arc(row,i,u):
+ return cubic_interpolate(float(row[i]),float(row[i+1]),float(row[maxi(0,i-1)]),float(row[mini(6,i+2)]),u)
 func mesh(id,m,key,pt):
  var n=MeshInstance3D.new();n.mesh=m;n.material_override=material(key);joints[id].add_child(n);n.position=pt-origin[id];return n
 func oval(id,pt,sz,key):
@@ -29,13 +49,15 @@ func brick(id,pt,sz,key):
 func shell(id,key,rows,side=1):
  var tool=SurfaceTool.new();tool.begin(Mesh.PRIMITIVE_TRIANGLES)
  for j in range(rows.size()-1):
-  for i in 20:
+  for i in 32:
    for b in [0,1,2,2,1,3]:
-    var row=rows[j+(b>>1)];var angle=TAU*(i+(b%2))/20.;var sn=sin(angle);var co=cos(angle)
+    var row=rows[j+(b>>1)];var angle=TAU*(i+(b%2))/32.;var sn=sin(angle);var co=cos(angle)
     var x=side*row[1]+row[2]*sn;var z=row[3]*co+(row[4] if row.size()>4 else 0.)
-    var u=(156.+x*.92) if cos((i+.5)*TAU/20.)>=0 else (869.-x*.90)
-    var normal=Vector3(sn,.08,co).normalized()
-    tool.set_normal(normal);tool.set_uv(Vector2(u/1024.,row[0]/424.));tool.add_vertex(Vector3(x,415-row[0],z)/200.-origin[id])
+    var u=(156.+x*.92) if cos((i+.5)*TAU/32.)>=0 else (869.-x*.90)
+    var before=rows[maxi(0,j+(b>>1)-1)];var after=rows[mini(rows.size()-1,j+(b>>1)+1)]
+    var slope=((after[2]-before[2])*sn*sn+(after[3]-before[3])*co*co)/float(after[0]-before[0]);var normal=Vector3(sn,slope,co).normalized()
+    tool.set_normal(normal);tool.set_uv2(Vector2(u/1024.,row[0]/424.));tool.set_uv(Vector2(u/1024.,row[0]/424.));tool.add_vertex(Vector3(x,415-row[0],z)/200.-origin[id])
+ tool.generate_tangents();tool.index()
  var n=mesh(id,tool.commit(),key,origin[id]);return n
 func _ready():
  bone('Pelvis','',0,.99);bone('Chest','Pelvis',0,1.09);bone('Head','Chest',0,1.625);bone('Mantle','Pelvis',0,1.07)
@@ -78,7 +100,17 @@ func _ready():
 # Hand-authored pitch samples following the sheet preparation, strike and return poses.
 const arcs=[ [.3,.6,1.2,1.65,1.35,.82,.4], [.4,1.16,2.47,2.83,1.18,.72,.4], [.24,.13,.45,1.32,2.12,1.36,.35], [.32,1.04,1.47,1.54,1.41,.9,.36], [.3,.75,1.52,1.04,1.57,.84,.37], [.48,1.72,2.3,1.59,.62,.36,.3], [.33,.84,1.65,1.14,1.53,.92,.33], [.34,.5,1.29,1.58,1.44,.85,.33] ]
 func pose(g,field,preview):
- var t=g.t;var p=g.p;var breath=sin(t*2.12);var shift=pow(maxf(0,sin(t*.84)),9);var speed=absf(g.vel.x) if field else 0.
+ if g.page=='Pause':return
+ var clock=g.world_time if field else g.t
+ var reset=prev_clock<0 or clock<prev_clock or previous_field!=field
+ var dt=clampf(clock-prev_clock,0.,.075) if not reset else 0.;previous_field=field;prev_clock=clock
+ weight=1. if reset else 1.-exp(-dt*(48. if field and g.atk>=0 else 22.))
+ if field and g.atk>=0 and g.impact>(.051 if g.atk==1 else .074):weight*=.16
+ if reset:landing=0.;trail.clear();stance=0.;airborne=false
+ if field and airborne and g.grounded:landing=1.
+ airborne=field and not g.grounded;landing=maxf(0.,landing-dt*4.7)
+ var compress=sin(landing*PI)*.105
+ var t=clock;var p=g.p;var breath=sin(t*2.12);var shift=pow(maxf(0,sin(t*.84)),9);var speed=absf(g.vel.x) if field else 0.
  var a=g.atk if field else (0 if preview>0 else -1);var phase=g.elapsed/g.length if field and a>=0 else 1.-preview
  var src=g.clip if field and a>=0 else 0
  var local_frame=clampf(phase,0,1)
@@ -87,28 +119,46 @@ func pose(g,field,preview):
   local_frame=(g.start_frame+local_frame*(g.frames-1))/maxf(1,total-1)
  var sample_at=clampf(local_frame*6,0,5.999);var frame=int(sample_at)
  var swing=sin(PI*clampf(phase,0,1)) if a>=0 else 0.;var crouch=field and g.slide>0;var guard=field and g.defending();var air=field and not g.grounded
- var stride=sin(t*minf(14.,speed*.055))*minf(1.,speed/240.)
+ var speed_ratio=minf(1.,speed/300.) if not air and not crouch else 0.
+ stance=lerpf(stance,speed_ratio,1.-exp(-dt*18.));gait=fmod(gait+dt*(6.+speed*.026),TAU)
+ var stride=sin(gait)*stance
+ var force=0.;var coil=0.;var follow=0.
+ if a>=0:
+  var c=g.contact if field else .46;var u=phase-c
+  force=smoothstep(-.19,0.,u)*(1.-smoothstep(.055,.34,u));coil=smoothstep(0.,maxf(.05,c-.15),phase)*(1.-smoothstep(-.16,0.,u));follow=smoothstep(0.,.14,u)*(1.-smoothstep(.14,.37,u))
+  if a==1 or p.blade==8:force*=1.24
+  if g.stage==2 and field:coil*=-1.;follow*=-1.
  var hit=field and g.stun>0;var death=clampf((1.35-g.dead)*3,0,1) if field and g.dead>0 else 0.
- set_bone_pose_position(0,Vector3(0,.99-(.48 if crouch else 0.)-.82*death,0))
- turn('Pelvis',-death*1.5,phase*TAU if a==3 else 0.,.018*breath)
- turn('Chest',.021*breath+.18*absf(stride)+(.55 if crouch else (-.34 if hit else 0.)),.045*sin(t)-.47*swing,.015*sin(t*.9))
- turn('Head',-.04*breath,-.13+.13*sin(t*.66),.025*breath);turn('Mantle',-.05*absf(stride),.04*sin(t*2))
+ var root=Vector3(.016*sin(t*1.09),.99-(.48 if crouch else 0.)-.82*death-compress-.056*force-.053*absf(stride),.108*force-.06*coil-.092*float(hit))
+ set_bone_pose_position(0,get_bone_pose_position(0).lerp(root,weight))
+ turn('Pelvis',-death*1.5,smoothstep(.05,.89,phase)*TAU if a==3 else .18*coil-.21*force,.018*breath)
+ turn('Chest',.021*breath+.22*stance+.17*force+.9*compress-.09*coil+(.55 if crouch else (-.34 if hit else 0.)),.045*sin(t)+.39*coil-.57*force-.29*follow,.015*sin(t*.9))
+ turn('Head',-.04*breath,-.13+.13*sin(t*.66)+.25*force-.2*coil,.025*breath);turn('Mantle',-.14*stance+.048*sin(t*2.9)+.13*compress,.04*sin(t*2)+.14*sin(gait-.49)*stance)
  for item in held:
-  item[0].visible=item[1]==p.blade;item[0].rotation.x=1.09-.23*shift-(.49 if p.blade==7 else 0.)+swing*(.55 if p.blade!=8 else .1)
+  item[0].visible=item[1]==p.blade;item[0].rotation.x=lerpf(item[0].rotation.x,1.09-.23*shift-(.49 if p.blade==7 else 0.)+swing*(.55 if p.blade!=8 else .1)-.43*coil+.31*follow,weight)
  for k in gear:
   var on=p.armor if k==2 else (p.aura if k==6 else k in p.worn)
   for part in gear[k]:part.visible=on
  for s in ['L','R']:
   var d=1 if s=='L' else -1;var m=stride*d
-  turn(s+'Hip',(-1.32 if crouch else (-.8 if air and d==1 else m*.67)),0.,d*.02)
-  turn(s+'Knee',1.94 if crouch else (.71 if air else maxf(0,m)*.82));turn(s+'Foot',-.16*m)
+  turn(s+'Hip',(-1.32 if crouch else (-.73+.28*clampf(g.vel.y/600.,-1,1) if air and d==1 else m*.68-.135*force-.8*compress)),0.,d*.02)
+  turn(s+'Knee',1.94 if crouch else (.71 if air else maxf(0.,-cos(gait)*d)*stance*.94+.28*force+1.7*compress));turn(s+'Foot',-.24*m-.8*compress)
   var lift=.12+.03*breath+.24*shift-.4*m
   if d==-1 and a>=0:
    lift=lerpf(.15,2.59 if a==1 or p.blade==8 else 1.39,swing)
-   if src>=0:lift=lerpf(arcs[src][frame],arcs[src][frame+1],sample_at-frame)
+   if src>=0:lift=sample_arc(arcs[src],frame,sample_at-frame)
    elif p.blade==7:lift=.35+.98*swing
   if d==1 and p.blade==1 and a>=0:lift=.21+1.22*absf(sin(phase*TAU))
-  if guard:lift=1.04
+  if a>=0 and d==-1:lift=lerpf(lift,1.22 if p.blade!=7 else 1.48,clampf(force*.82,0.,1.))
+  if guard:lift=1.04+.044*sin(t*3.)
   if field and g.ledge:lift=2.8
-  turn(s+'Arm',-lift,d*.12,d*(.05+swing*.24));turn(s+'Elbow',-.28-.08*breath-(.74 if guard else 0.),0.,-.1*d)
+  turn(s+'Arm',-lift,d*.12,d*(.05+swing*.24));turn(s+'Elbow',-.28-.08*breath+.21*force-.32*coil-.28*stance-(.74 if guard else 0.),0.,-.1*d)
   turn(s+'Hand',.07*breath+.1*shift+swing*(1.5 if a==1 else .5),.06*d,0.)
+
+ if a<0 or not field or last_attack!=a or phase<last_phase:trail.clear()
+ last_attack=a;last_phase=phase
+ if field and a>=0 and dt>0:
+  var hand=get_bone_global_pose(find_bone('RHand'));var grip=joints['RHand'+str(p.blade)]
+  tip=global_transform*hand*grip.transform*Vector3(0,0,{0:.99,1:.52,7:1.61,8:.92}[p.blade])
+  if absf(phase-g.contact)<.19:trail.append([clock,tip,global_transform*hand.origin])
+  while not trail.is_empty() and clock-trail[0][0]>.092:trail.pop_front()

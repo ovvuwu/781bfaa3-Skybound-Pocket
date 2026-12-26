@@ -14,6 +14,8 @@ var far_art
 var env
 var last_quality=-1
 var contact_shadow
+var edge_light
+var yaw=1.29
 func mat(k):
  if cache.has(k):return cache[k]
  var m=StandardMaterial3D.new()
@@ -23,7 +25,10 @@ func mat(k):
   m.albedo_texture=load('res://ART/IMPERIAL/'+k+'.png');m.uv1_triplanar=true;m.uv1_world_triplanar=true;m.uv1_scale=Vector3.ONE*.36
   if k=='rock':m.normal_enabled=true;m.normal_texture=preload('res://ART/IMPERIAL/normal.png');m.normal_scale=.65;m.albedo_color=Color(.65,.63,.61)
  else:m.albedo_color=Color(k)
- m.roughness=.84
+ if k in ['rock','slate','shale','iron','wood']:
+  var grain=load('res://ART/IMPERIAL/'+('steel' if k=='iron' else 'quarry')+'_detail.png');m.roughness_texture=grain;m.roughness_texture_channel=BaseMaterial3D.TEXTURE_CHANNEL_ALPHA;m.detail_enabled=true;m.detail_blend_mode=BaseMaterial3D.BLEND_MODE_MUL;m.detail_normal=grain;m.detail_uv_layer=BaseMaterial3D.DETAIL_UV_2;m.uv2_triplanar=true;m.uv2_world_triplanar=true;m.uv2_scale=Vector3.ONE*1.6
+ m.roughness=.88
+ if k=='iron':m.metallic=.72;m.roughness=.95
  if k=='ff8c35':m.emission_enabled=true;m.emission=Color('ffa541');m.emission_energy_multiplier=2.4
  cache[k]=m;return m
 func block(root,loc,dims,k='rock',cylinder=false):
@@ -37,7 +42,9 @@ func backdrop(root,k,loc,sz):
 func _ready():
  var atmosphere=WorldEnvironment.new();add_child(atmosphere);env=Environment.new();atmosphere.environment=env;env.background_mode=Environment.BG_COLOR;env.background_color=Color('9aa5af');env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR;env.ambient_light_color=Color('d2def4');env.ambient_light_energy=.53;env.fog_enabled=true;env.fog_light_color=Color('bcc1ca');env.fog_density=.016
  sun=DirectionalLight3D.new();add_child(sun);sun.rotation_degrees=Vector3(-48,-34,0);sun.light_color=Color('ffe3bc');sun.light_energy=1.38;sun.shadow_enabled=true;sun.directional_shadow_max_distance=36;sun.shadow_bias=.04
+ edge_light=DirectionalLight3D.new();add_child(edge_light);edge_light.rotation_degrees=Vector3(-22,147,0);edge_light.light_color=Color('b9cde1');edge_light.light_energy=.44;edge_light.light_cull_mask=2
  hero=model.instantiate();add_child(hero);court=Node3D.new();road=Node3D.new();add_child(court);add_child(road)
+ for part in hero.find_children('*','MeshInstance3D',true,false):part.layers=3
  cam=Camera3D.new();cam.name='LOBBY_CAMERA';cam.fov=29;add_child(cam);side=Camera3D.new();side.name='GAMEPLAY_CAMERA';side.fov=32;add_child(side)
  var gradient=GradientTexture2D.new();gradient.gradient=Gradient.new();gradient.gradient.colors=PackedColorArray([Color(.04,.03,.02,.66),Color(.04,.03,.02,0)]);gradient.fill=GradientTexture2D.FILL_RADIAL;gradient.fill_from=Vector2(.5,.5);gradient.fill_to=Vector2(.5,0)
  contact_shadow=Sprite3D.new();contact_shadow.texture=gradient;contact_shadow.rotation.x=-PI*.5;contact_shadow.pixel_size=.018;contact_shadow.scale.y=.65;add_child(contact_shadow)
@@ -155,27 +162,35 @@ func theatre(g,x,q):
   var n=foe_nodes[i];n.visible=(e.hp>0 or e.timer>0) and absf(e.x/64.-x)<13
   if not n.visible:continue
   if n.get_meta('kind',-1)!=e.k:
-   n.set_meta('kind',e.k);n.mesh=load('res://ART/ENEMIES/guard%d.obj'%e.k);var skin=StandardMaterial3D.new();skin.albedo_texture=load('res://ART/ENEMIES/%d.png'%e.k);skin.cull_mode=BaseMaterial3D.CULL_DISABLED;skin.roughness=.63;skin.metallic=.16;skin.emission_enabled=true;skin.emission_texture=skin.albedo_texture;n.material_override=skin
-  var h=[125,152,115,146,132,213][e.k]/64.;var walk=sin(g.world_time*12.+e.base) if e.state in ['patrol','chase'] else 0.
-  var lean={'wind':.17,'swing':-.45,'hit':.19,'dead':(.64-e.timer)*2.36,'block':-.08}.get(e.state,.026*walk)
-  n.position=Vector3(e.x/64.,(360.-e.y)/64.,-.025);n.rotation=Vector3(0,PI if e.face>0 else 0,-lean);n.scale=Vector3(h,h*(1.-absf(walk)*.026),h)
-  n.material_override.emission=Color('ffad72') if e.state=='wind' else Color.WHITE;n.material_override.emission_energy_multiplier=.85 if e.flash>0 else (.5 if e.state=='wind' else .18)
+   n.set_meta('kind',e.k);n.mesh=load('res://ART/ENEMIES/guard%d.obj'%e.k);var skin=ShaderMaterial.new();skin.shader=preload('res://SCRIPTS/foe_motion.gdshader');skin.set_shader_parameter('skin',load('res://ART/ENEMIES/%d.png'%e.k));n.material_override=skin;n.layers=3;n.set_meta('walk',0.);n.set_meta('phase',float(e.k));n.set_meta('lean',0.)
+   var shade=contact_shadow.duplicate();n.add_child(shade);shade.position=Vector3(0,.008,0);shade.visible=true;shade.pixel_size=.008
+  var h=[125,152,115,146,132,213][e.k]/64.;var dt=0. if g.page=='Pause' else minf(.067,get_process_delta_time());var blend=1.-exp(-18.*dt)
+  var walking=lerpf(n.get_meta('walk'),1. if e.state in ['patrol','chase'] else 0.,blend);var ph=n.get_meta('phase')+dt*(6. if e.state=='patrol' else 12.)
+  n.set_meta('walk',walking);n.set_meta('phase',ph)
+  var wind=1.-smoothstep(0.,.63,e.timer) if e.state=='wind' else 0.
+  var sweep=sin(PI*clampf(1.-e.timer/.16,0.,1.)) if e.state=='swing' else 0.
+  var recoil=clampf(e.flash/.13,0.,1.);var fall=smoothstep(0.,.59,.64-e.timer) if e.hp<=0 else 0.
+  var lean=lerpf(n.get_meta('lean'),.21*wind-.44*sweep+.16*recoil+1.54*fall+(.08 if e.state=='block' else 0.),blend);n.set_meta('lean',lean)
+  n.position=Vector3(e.x/64.,(360.-e.y)/64.,-.025);n.rotation=Vector3(0,PI if e.face>0 else 0,-lean);n.scale=Vector3.ONE*h
+  n.material_override.set_shader_parameter('motion',Vector4(ph,walking,wind,sweep));n.material_override.set_shader_parameter('reaction',Vector3(recoil,wind,recoil))
 func sync(g):
  var field=g.page in ['Field','Pause'];var inspect=g.page in ['Profile','Inventory','Armory','Shop']
  visible=field or inspect or g.page=='Court'
  court.visible=visible and not field;road.visible=field;hero.visible=visible
  if not visible:return
  var q=g.p.quality
+ edge_light.visible=q>0;env.ambient_light_color=Color('b4bfca') if field else Color('dfd9ca');env.ambient_light_energy=.56 if field else .48
+ env.adjustment_enabled=true;env.adjustment_contrast=1.045;env.adjustment_saturation=.85 if field else .91;env.adjustment_brightness=1.03
  if last_quality!=q:
   last_quality=q;get_viewport().scaling_3d_scale=[.68,.86,1.][q];get_viewport().msaa_3d=Viewport.MSAA_2X if q==2 else Viewport.MSAA_DISABLED;sun.shadow_enabled=q>0
  if field:
   if region!=g.idx:build(g)
   side.current=true;var x=(g.cam+640.)/64.;side.position=Vector3(x,0,360./(64.*tan(deg_to_rad(16.))))
-  far_art.position.x=x*.8;hero.position=Vector3(g.pos.x/64.,(360.-g.pos.y)/64.,0);hero.rotation.y=g.face*1.29;env.fog_density=.011 if region in [0,3,5] else .012;env.fog_light_color=Color('343955')
+  far_art.position.x=x*.8;hero.position=Vector3(g.pos.x/64.,(360.-g.pos.y)/64.,0);yaw=lerp_angle(yaw,g.face*1.29,1.-exp(-get_process_delta_time()*float(61 if g.atk>=0 else 28)));hero.rotation.y=yaw;env.fog_density=.011 if region in [0,3,5] else .012;env.fog_light_color=Color('3e4653')
   theatre(g,x,q)
-  sun.light_energy=[.94,1.4,1.18,.91,1.33,1.12][g.idx];sun.light_color=[Color('b6d6fa'),Color('ffe2b5'),Color('ffdcc7'),Color('91d8df'),Color('ffb382'),Color('ffdc9a')][g.idx]
+  sun.light_energy=[.94,1.4,1.18,.91,1.33,1.12][g.idx];sun.light_color=[Color('bdcad8'),Color('ffe2b5'),Color('ffdcc7'),Color('91d8df'),Color('e8bf9c'),Color('ffdc9a')][g.idx]
  else:
-  cam.current=true;env.fog_light_color=Color('bcc1ca');env.fog_density=.022;sun.light_energy=g.light_power if inspect else 1.12;sun.light_color=Color('ffe7c9')
+  cam.current=true;env.fog_light_color=Color('bcc1ca');env.fog_density=.022;sun.light_energy=g.light_power if inspect else 1.12;sun.light_color=Color('ffe9d3')
   cam.position=Vector3(.06*sin(g.t*.32),1.11,5.32 if not inspect else 5.45/g.zoom_factor);cam.look_at(Vector3(0,.98,0));hero.rotation.y=g.angle if inspect else -.27
   hero.position=Vector3(0,0,0)
   if inspect:

@@ -118,16 +118,19 @@ func field():
  for e in enemies:enemy(e,cam)
 
  if pulse>0:draw_circle(pos-Vector2(cam,64),absf(2-pulse)*395,Color(.1,.92,1,pulse*.23))
- if atk>=0 and absf(elapsed/length-contact)<.14:
-  var intensity=1.-absf(elapsed/length-contact)/.14
-  var anchor=pos-Vector2(cam,75);var angle=(0. if face>0 else PI)+face*(elapsed/length-contact)*4
-  for j in 13:
-   var a=angle+(j-6)*.16;var radius=minf(reach*.76,104)
-   draw_arc(anchor,radius,a,a+.17,4,Color(1.,.82,.56,intensity*.8),1+6*sin(PI*j/13.),true)
+ var blade_path=stage_view.hero.trail
+ if atk>=0:
+  for i in range(1,blade_path.size()):
+   var a=blade_path[i-1];var b=blade_path[i];var u=stage_view.side.unproject_position(a[1]);var v=stage_view.side.unproject_position(b[1]);var fade=clampf(1.-(world_time-b[0])/.092,0.,1.)
+   if u.distance_to(v)>126:continue
+   for k in 4:
+    draw_line(u.lerp(stage_view.side.unproject_position(a[2]),k*.045),v.lerp(stage_view.side.unproject_position(b[2]),k*.045),Color(.97,.9,.78,.48*fade*(1.-k*.22)),2.7,true)
  for e in enemies:
   if e.flash>0:
-   var spark=Vector2(e.x-cam,e.y-67);draw_line(spark-Vector2(68,0),spark+Vector2(68,0),Color(1,.43,.18,e.flash*4),3,true)
-   draw_circle(spark,44*e.flash,Color(1,.9,.67,e.flash*6))
+   var spark=Vector2(e.x-cam,e.y-67);var age=1.-e.flash/.13
+   for j in (7 if atk==1 else 4):
+    var ray=Vector2(face,-.31).rotated(sin(j*12.42)*1.64);var end=spark+ray*(4+age*(21+j*4))+Vector2(0,age*age*13)
+    draw_line(end-ray*9.,end,Color(1.,.76,.45,1.-age),1.7,true)
  var inset=maxf(28,bounds.position.x);var top=28.
  if OS.has_feature('mobile'):top=maxf(top,(get_viewport().get_screen_transform().affine_inverse()*Vector2(DisplayServer.get_display_safe_area().position)).y+9.)
  var crest=Vector2(inset+39,top+32);var rail=crest+Vector2(16,-13)
