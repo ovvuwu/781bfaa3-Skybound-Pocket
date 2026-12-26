@@ -1,7 +1,7 @@
 extends 'res://SCRIPTS/combat.gd'
 # Logical viewport coordinates. Layout values are never raw device pixels.
 # 8-unit grid, mirrored by the existing accessibility preference.
-const layout={'stick':Vector3(168,576,94),'hit':Vector3(1152,592,68),'jump':Vector3(1136,448,50),'dodge':Vector3(1008,608,50),'guard':Vector3(1000,472,42),'use':Vector3(888,568,44),'tonic':Vector3(328,616,40)}
+const layout={'stick':Vector3(171,594,94),'hit':Vector3(984,616,61),'jump':Vector3(1160,477,46),'dodge':Vector3(1160,615,46),'guard':Vector3(984,478,42),'use':Vector3(837,614,44),'tonic':Vector3(328,616,40)}
 var pending={}
 var heal_alpha=0.
 var from_pause=false
@@ -32,9 +32,14 @@ func update_bounds():
   if safe.size.x>900 and safe.size.y>460:bounds=bounds.intersection(safe)
 func init_layout():
  if not p.controls.has('pads'):
-  p.controls={'pads':layout.duplicate(),'preset':'Default','vibe':false,'float':false,'opacity':.73,'sens':1.,'dead':.17,'run':.78,'tol':10,'buffer':.30,'separate':false,'revision':4}
+  p.controls={'pads':layout.duplicate(),'preset':'Default','vibe':false,'float':false,'opacity':.73,'sens':1.,'dead':.17,'run':.78,'tol':10,'buffer':.30,'separate':false,'revision':5}
  elif not p.controls.has('revision'):
   p.controls.revision=4;p.controls.separate=false;p.controls.legacy=p.controls.pads;p.controls.pads=layout.duplicate();p.controls.preset='Default'
+ if p.controls.revision<5:
+  if p.controls.preset!='Custom':
+   p.controls.pads=layout.duplicate()
+   if p.controls.preset=='Combat':p.controls.pads.hit.z=75;p.controls.pads.guard.z=46
+  p.controls.revision=5
 func clear_input():
  pending.clear();fingers.clear();analog=Vector2.ZERO;knob=Vector2.ZERO;events.clear();down_time=0;down_used=false;last_run=0.;edit_id=-666;buffered=false;chain=0.
 func go(s):
@@ -176,14 +181,18 @@ func draw_pads():
    if k=='dodge' and not p.controls.separate and holding('guard'):lit=true
   if k=='stick' and not editing and holding(k):v=stick_origin.clamp(bounds.position+Vector2.ONE*r,bounds.end-Vector2.ONE*r)
   if lit and k!='stick':r*=.94
-  var edge=Color('ffd888') if lit else (Color('b49a69') if valid else Color('90877d'))
-  var ink=Color('131b21');ink.a=alpha*.77
+  var edge=Color('ffd888') if lit else (Color('c4c7d1') if valid else Color('90877d'))
+  var ink=Color('131b21');ink.a=alpha*.54
   draw_circle(v,r,ink,true,-1,true)
   draw_arc(v,r-1,0,TAU,48,Color(edge,alpha*.82),1.6,true)
   if k=='stick':
-   var thumb=v+knob*r*.62;draw_circle(thumb,r*.36,Color(Color('7c6956'),alpha));draw_arc(thumb,r*.36,0,TAU,36,Color(ivory,alpha*.76),2,true)
+   var thumb=v+knob*r*.62;draw_circle(thumb,r*.36,Color(Color('787987'),alpha));draw_arc(thumb,r*.36,0,TAU,36,Color(ivory,alpha*.76),2,true)
    continue
-  if k=='hit' or lit:draw_arc(v,r-6,-2.75,.22,28,Color(gold,alpha),3,true)
+  if k=='hit':
+   for j in 4:
+    var d=Vector2.RIGHT.rotated(j*PI*.5);var a=d.rotated(.52);var b=d.rotated(-.52)
+    draw_polyline(PackedVector2Array([v+a*r,v+d*r*1.18,v+b*r]),Color(edge,alpha),2.3,true)
+  if lit:draw_arc(v,r-6,-2.75,.22,28,Color(gold,alpha),3,true)
   var icon='guard' if k=='dodge' and holding('guard') and not p.controls.separate else k
   emblem(icon,Rect2(v-Vector2.ONE*r*.56,Vector2.ONE*r*1.12),Color(1,1,1,alpha))
   if k=='use' and not editing:text(fading_label,v.x-66,v.y-r-9,132,17,Color(ivory,alpha))

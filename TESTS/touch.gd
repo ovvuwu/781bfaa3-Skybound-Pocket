@@ -57,6 +57,6 @@ func run():
   print('PASS 3 staged contacts, heavy and aerial: ',w)
  fresh();g.pos.x=2460;g.prompt();touch(0,r);tap('hit');tap('use',2);ticks(1);assert(g.page=='Inscription' and g.atk<0);g.action('resume');tap('jump');ticks(1);assert(g.vel.y<0)
  fresh();touch(0,r);touch(1,g.center('guard'));g._notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT);assert(g.page=='Pause' and g.analog==Vector2.ZERO and g.fingers.is_empty());g.action('resume');ticks(5);assert(not g.defending())
- g.go('Controls');g.edit('Combat');g.edit('float');touch(4,g.center('jump'));drag(4,Vector2(630,445));touch(4,o,false);g.edit('size+');g.edit('vibe');var h=scene.instantiate();root.add_child(h);assert(h.center('jump')==Vector2(630,445) and h.p.controls.vibe and h.p.controls.pads.jump.z==55);h.queue_free()
+ g.go('Controls');g.edit('Combat');g.edit('float');touch(4,g.center('jump'));drag(4,Vector2(630,445));touch(4,o,false);g.edit('size+');g.edit('vibe');var h=scene.instantiate();root.add_child(h);assert(h.center('jump')==Vector2(630,445) and h.p.controls.vibe and h.p.controls.pads.jump.z==51);h.queue_free()
  fresh();touch(0,Vector2(298,410));assert(g.axis_x()==0);drag(0,Vector2(419,410));ticks(17);assert(g.vel.x>315);touch(0,o,false);assert(g.axis_x()==0)
- g.edit('Reset');assert(g.center('jump')==Vector2(1136,448));print('PASS interaction, pause, custom layout save, floating joystick, reset');quit()
+ g.edit('Reset');assert(g.center('jump')==Vector2(1160,477));print('PASS interaction, pause, custom layout save, floating joystick, reset');quit()

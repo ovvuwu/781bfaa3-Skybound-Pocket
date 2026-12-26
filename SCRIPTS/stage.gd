@@ -17,7 +17,9 @@ var contact_shadow
 func mat(k):
  if cache.has(k):return cache[k]
  var m=StandardMaterial3D.new()
- if k in ['rock','wood','iron']:
+ if k in ['slate','shale']:
+  m=mat('rock').duplicate();m.albedo_color=Color('54516b' if k=='slate' else '716575');m.uv1_scale=Vector3.ONE*.63
+ elif k in ['rock','wood','iron']:
   m.albedo_texture=load('res://ART/IMPERIAL/'+k+'.png');m.uv1_triplanar=true;m.uv1_world_triplanar=true;m.uv1_scale=Vector3.ONE*.36
   if k=='rock':m.normal_enabled=true;m.normal_texture=preload('res://ART/IMPERIAL/normal.png');m.normal_scale=.65;m.albedo_color=Color(.65,.63,.61)
  else:m.albedo_color=Color(k)
@@ -64,38 +66,57 @@ func _ready():
 func build(g):
  for n in road.get_children():n.queue_free()
  region=g.idx;far_art=backdrop(road,g.idx,Vector3(0,0,-40),Vector2(78,36))
+ far_art.material_override.albedo_color=[Color('555878'),Color('9a939d'),Color('737b96'),Color('607d88'),Color('ae8276'),Color('887792')][region]
+ pennants.clear()
  for f in g.floors:
   var h=6. if f[2]>=800 else .82
   var pt=Vector3((f[0]+f[2]*.5)/64.,(360.-f[1])/64.,0)
-  block(road,pt+Vector3(0,-h/2,-1.05),Vector3(f[2]/64.,h,2.38))
+  block(road,pt+Vector3(0,-h/2,-1.05),Vector3(f[2]/64.,h,2.38),"slate")
   block(road,pt+Vector3(0,-.067,-1.),Vector3(f[2]/64.,.134,2.34),'99876a')
  # Recessed arcades: masonry grouped per material, not one draw per stone.
  foe_nodes.clear();lamps.clear();spikes.clear();var batches={}
- for i in 9:
-  var x=i*8.;var z=-4.4 if region in [0,3,5] else -8.2
-  var y=1.75+(.5 if region==5 else 0.)
-  for side_sign in [-1,1]:
-   var base=Vector3(x+side_sign*3.58,-3.5,z)
-   piece(batches,base+Vector3(0,2.37,0),Vector3(.81,4.74,1.15))
-   for j in [0,1,7,8]:piece(batches,base+Vector3(0,j*.58,0),Vector3(1.18,.24,1.49))
-  for j in 15:
-   if region in [1,4] and (i+j)%7==1:continue
-   var a=PI*(j+.5)/15.;piece(batches,Vector3(x+3.57*cos(a),1.16+3.57*sin(a),z),Vector3(.8 if j!=7 else 1.,.754,1.28),a)
+ # Paired vaulted bays alternate with open sight lines to the far city.
+ for i in 6:
+  var x=7.64+i*12.15;var z=-2.98 if i%2==0 else -3.72
+  if i%2==1 and region in [1,2,4]:z-=2.2
+  for bay in 2:
+   var cx=x+bay*4.38
+   if bay==0 or i%2==0:
+    piece(batches,Vector3(cx,1.7,z-.84),Vector3(4.46,10.5,.6),0.,'282736')
+    for row in 21:
+     for col in 4:
+      if region in [1,4] and row>12+col:continue
+      var brick=Vector3(cx+(col-1.5)*1.09+.22*(row%2),-3.22+row*.48,z-.48+.05*sin(row*5+col))
+      piece(batches,brick,Vector3(1.066,.454,.36),0.,['slate','slate','shale'][(row+col)%3])
+   for j in 13:
+    var a=PI*(j+.5)/13.;piece(batches,Vector3(cx+2.15*cos(a),.42+2.16*sin(a),z+.12),Vector3(.36 if j!=6 else .5,.516,.58),a,'shale')
+   piece(batches,Vector3(cx,3.06,z+.09),Vector3(4.41,.22,1.22),0.,'slate')
+  for j in 3:
+   var base=Vector3(x-2.19+j*4.38,0,z+.19)
+   piece(batches,base+Vector3(0,1.23,0),Vector3(.69,9.6,.98),0.,'slate')
+   for h in [-3.05,.4,3.05]:piece(batches,base+Vector3(0,h,0),Vector3(.96,.2,1.14),0.,'shale')
+   if j==2:continue
+   var point=base+Vector3(0,-.17-1.14*((i+j)%2),.88)
+   piece(batches,point-Vector3(0,.48,0),Vector3(.085,.81,.13),.19,'wood');piece(batches,point-Vector3(0,.19,0),Vector3(.29,.16,.29),0.,'iron')
+   lamps.append(block(road,point,Vector3(.02,.31,.19),'ff8c35',true))
+  var mast=Vector3(x-4.,-.38,-5.4);piece(batches,mast,Vector3(.06,5.44,.06),.06,'wood')
+  for j in 8:
+   var strip=block(road,mast+Vector3(-.23-j*.144,2.-.056*j,0),Vector3(.155,.9-.06*j,.034),'524459');pennants.append([strip,j])
+  for j in 4:piece(batches,Vector3(x-4.5+.41*j,-5.39,3.1),Vector3(.47,1.1+sin(j)*.5,.7),j*.31, 'slate')
   if region in [1,2,4]:
-   var h=7.+i%4;piece(batches,Vector3(x,-5+h*.5,-16.),Vector3(4,h,4))
-   for j in 4:piece(batches,Vector3(x-1.5+j,h-4.6,-14.5),Vector3(.58,.8,.75))
-   for j in 8:piece(batches,Vector3(x-2+j*.56,-3.3+j*.27,-4.),Vector3(.57,.32,2.))
-  if region in [0,3,5] or i%2==1:
-   var point=Vector3(x+3.55,-.91,z+1.05)
-   piece(batches,point-Vector3(0,.61,0),Vector3(.11,.94,.15),.12,'wood');piece(batches,point-Vector3(0,.24,0),Vector3(.37,.18,.37),0.,'iron')
-   lamps.append(block(road,point,Vector3(.025,.4,.23),'ff8c35',true))
-  if i%2==0:
-   for j in 4:piece(batches,Vector3(x+.41*j,-5.12,3.1),Vector3(.47,1.1+sin(j)*.5,.7),j*.31)
+   var h=7.+i%4;piece(batches,Vector3(x-5,-5+h*.5,-16.),Vector3(4,h,4))
+   for j in 4:piece(batches,Vector3(x-6.5+j,h-4.6,-14.5),Vector3(.58,.8,.75))
+ for j in 18:
+  var v=Vector3(j*.23-1.05,-2.96,-.83-.35*sin(j*4));piece(batches,v,Vector3(.25,.08+.18*absf(sin(j*7)),.34),j*.53,'shale')
  for f in g.floors:
   var span=f[2]/64.;var count=ceili(span/.93)
   for j in count:piece(batches,Vector3(f[0]/64.+(j+.5)*span/count,(360.-f[1])/64.-.13,.11),Vector3(span/count-.013,.26,.17),0.,'rock' if j%4 else '776957')
- piece(batches,Vector3(-3.,-5.97,-1.05),Vector3(6,6,2.38))
- piece(batches,Vector3(-.45,.02,-.3),Vector3(.9,6.,1.55))
+ piece(batches,Vector3(-3.,-5.97,-1.05),Vector3(6,6,2.38),0.,"slate")
+ piece(batches,Vector3(-2.6,-1.57,-.94),Vector3(5.14,3.74,2.17),0.,'slate')
+ piece(batches,Vector3(-2.6,.34,-.94),Vector3(5.14,.17,2.28),0.,'rock')
+ piece(batches,Vector3(-.22,.04,-3.),Vector3(.52,6.25,.79),0.,'slate')
+ piece(batches,Vector3(-2.4,2.09,-3.),Vector3(4.9,.2,.94))
+ for h in [-1.3,.1,2.11]:piece(batches,Vector3(-.22,h,-3.),Vector3(.78,.21,1.12))
  gate=Node3D.new();road.add_child(gate);gate.position=Vector3(62.6,-2.97,-.65)
  for j in 8:block(gate,Vector3(j*.22-.77,3,0),Vector3(.19,6,.24),'wood')
  for j in 4:block(gate,Vector3(0,j*1.57+.54,.13),Vector3(1.88,.15,.1),'iron')
@@ -107,7 +128,8 @@ func build(g):
   for j in mm.instance_count:mm.set_instance_transform(j,batches[k][j])
   var group=MultiMeshInstance3D.new();group.multimesh=mm;group.material_override=mat(k);road.add_child(group)
  for j in 2:
-  var light=OmniLight3D.new();road.add_child(light);light.omni_range=5.8;light.light_color=Color('ff984a');pools[j]=light
+  var light=OmniLight3D.new();road.add_child(light);light.omni_range=5.4;light.light_color=Color('ff802d');pools[j]=light
+var pennants=[]
 var pools=[null,null]
 var gate
 var spikes=[]
@@ -119,9 +141,12 @@ func piece(b,pt,sz,angle=0.,key='rock'):
 func theatre(g,x,q):
  gate.visible=not g.unlocked
  for spike in spikes:spike.position.y=-3.3+(.66 if fmod(g.world_time,2.8)>1.54 else .125)
- var first=clampi(int((x-3.55)/(lamps[1].position.x-lamps[0].position.x)),0,lamps.size()-2)
+ for item in pennants:
+  if absf(item[0].position.x-x)<14:item[0].position.z=-5.4+.024*item[1]*sin(g.world_time*2.2-item[1]*.67)
+ var first=0
+ while first+2<lamps.size() and x>(lamps[first].position.x+lamps[first+2].position.x)*.5:first+=1
  for j in 2:
-  var lamp=lamps[first+j];var f=sin(g.world_time*11.+first+j);lamp.scale.y=1.+f*.21;pools[j].position=lamp.position+Vector3(0,0,.55);pools[j].visible=q>0 or j==0;pools[j].light_energy=2.55+f*.23
+  var lamp=lamps[first+j];var f=sin(g.world_time*11.+first+j);lamp.scale.y=1.+f*.21;pools[j].position=lamp.position+Vector3(0,0,.43);pools[j].visible=q>0 or j==0;pools[j].light_energy=5.5+f*.31
  for i in foe_nodes.size():foe_nodes[i].visible=false
  for i in g.enemies.size():
   var e=g.enemies[i]
@@ -146,7 +171,7 @@ func sync(g):
  if field:
   if region!=g.idx:build(g)
   side.current=true;var x=(g.cam+640.)/64.;side.position=Vector3(x,0,360./(64.*tan(deg_to_rad(16.))))
-  far_art.position.x=x*.8;hero.position=Vector3(g.pos.x/64.,(360.-g.pos.y)/64.,0);hero.rotation.y=g.face*1.29;env.fog_density=.018 if region in [0,3,5] else .012;env.fog_light_color=Color('596675')
+  far_art.position.x=x*.8;hero.position=Vector3(g.pos.x/64.,(360.-g.pos.y)/64.,0);hero.rotation.y=g.face*1.29;env.fog_density=.011 if region in [0,3,5] else .012;env.fog_light_color=Color('343955')
   theatre(g,x,q)
   sun.light_energy=[.94,1.4,1.18,.91,1.33,1.12][g.idx];sun.light_color=[Color('b6d6fa'),Color('ffe2b5'),Color('ffdcc7'),Color('91d8df'),Color('ffb382'),Color('ffdc9a')][g.idx]
  else:

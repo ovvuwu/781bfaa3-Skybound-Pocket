@@ -1,4 +1,4 @@
-# The Forgotten Civilization | Book I · Alpha 0.4
+# The Forgotten Civilization | Book I · Alpha 0.5
 
 Import this repository in landscape in Xogot, or open project.godot in Godot 4.7. The project launches directly into the courtyard. PLAY → Story Campaign → Continue Campaign. The original Fogwood entry is preserved at run.tscn and in revision d82dd2c. Its documentation describes that older game only.
 

@@ -14,7 +14,7 @@ const keys={KEY_A:'left',KEY_D:'right',KEY_SPACE:'jump',KEY_X:'dodge',KEY_S:'dow
 func begin(n,resume=false):
  idx=n;code='';unlocked=false;read=false;wave=0;pulse=0.;world_time=0.;rest=resume and p.checkpoint==idx
  var y=[528,457,516,418,481,517][idx]
- floors=[[0,550,1050],[1190,y,850],[2200,550,1100],[3480,550,992],[720,398,290],[1020,282,310],[1420,212,460],[1860,319,312],[2810,384,355]]
+ floors=[[-330,333,328],[0,550,1050],[1190,y,850],[2200,550,1100],[3480,550,992],[784,430,266],[1020,282,310],[1420,212,460],[1860,319,312],[2810,384,355]]
  if idx>=2:floors.append([3250,320,408])
  match idx:
   1:floors.append_array([[401,426,171],[1762,366,349]])
@@ -84,7 +84,7 @@ func traverse(dt):
  elif grounded and atk>=0:speed=minf(speed,87. if atk==1 else 292.)
  if stun<=0:vel.x=move_toward(vel.x,sign(axis)*speed,2600*dt)
  if slide>0:vel.x=face*(621 if evasion else 490)
- grace-=dt;var old=pos;vel.y=minf(1080,vel.y+1580*dt);pos+=vel*dt;pos.x=clampf(pos.x,44,4370 if unlocked else 3970);grounded=false
+ grace-=dt;var old=pos;vel.y=minf(1080,vel.y+1580*dt);pos+=vel*dt;pos.x=clampf(pos.x,(-156 if pos.y<=343 else 22),4370 if unlocked else 3970);grounded=false
  for f in floors:
   if pos.x>=f[0]-9 and pos.x<=f[0]+f[2]+9 and vel.y>=0 and old.y<=f[1]+.1 and pos.y>=f[1]:
    grounded=true;grace=.11;jumps=0;pos.y=f[1];vel.y=0
@@ -110,6 +110,7 @@ func traverse(dt):
 var last_hint=''
 var show_until=0.
 func field():
+ for i in 40:box(Rect2(0,560+i*4,1280,4),Color(.026,.023,.065,.69*smoothstep(0.,34.,i)))
  if idx in [0,3]:motes()
  for a in [[470,550,'Twin blades',idx==0 and not p.bag[1]],[1635,212,'Record',idx not in p.secret],[2460,550,'Seal  '+codes[idx],true],[3030,384,'Key',idx==2 and not p.bag[5]],[3995,550,'Open' if unlocked else 'Gate',true]]:
   if a[3] and absf(pos.x-a[0])<220 and absf(pos.y-a[1])<150:
@@ -117,15 +118,28 @@ func field():
  for e in enemies:enemy(e,cam)
 
  if pulse>0:draw_circle(pos-Vector2(cam,64),absf(2-pulse)*395,Color(.1,.92,1,pulse*.23))
- if impact>0:box(Rect2(0,0,1280,720),Color(1,.8,.4,impact))
+ if atk>=0 and absf(elapsed/length-contact)<.14:
+  var intensity=1.-absf(elapsed/length-contact)/.14
+  var anchor=pos-Vector2(cam,75);var angle=(0. if face>0 else PI)+face*(elapsed/length-contact)*4
+  for j in 13:
+   var a=angle+(j-6)*.16;var radius=minf(reach*.76,104)
+   draw_arc(anchor,radius,a,a+.17,4,Color(1.,.82,.56,intensity*.8),1+6*sin(PI*j/13.),true)
+ for e in enemies:
+  if e.flash>0:
+   var spark=Vector2(e.x-cam,e.y-67);draw_line(spark-Vector2(68,0),spark+Vector2(68,0),Color(1,.43,.18,e.flash*4),3,true)
+   draw_circle(spark,44*e.flash,Color(1,.9,.67,e.flash*6))
  var inset=maxf(28,bounds.position.x);var top=28.
  if OS.has_feature('mobile'):top=maxf(top,(get_viewport().get_screen_transform().affine_inverse()*Vector2(DisplayServer.get_display_safe_area().position)).y+9.)
- box(Rect2(inset,top+14,225,16),Color(.04,.05,.06,.85));box(Rect2(inset+3,top+17,219*maxf(hp,0)*.01,10),Color('b24438'))
- var q=Vector2(bounds.end.x-34,top+23);buttons.append([Rect2(q-Vector2.ONE*33,Vector2.ONE*66),'pause']);draw_circle(q,26,Color(.025,.04,.05,.68))
- for d in [-1,1]:box(Rect2(q.x+d*5-2,q.y-9,4,18),ivory)
+ var crest=Vector2(inset+39,top+32);var rail=crest+Vector2(16,-13)
+ draw_line(rail,rail+Vector2(316,0),Color('15121d'),21);draw_line(rail,rail+Vector2(316,0),Color('835d43'),18);draw_line(rail,rail+Vector2(316,0),Color('300f16'),14)
+ draw_line(rail,rail+Vector2(316*clampf(hp*.01,0.,1.),0),Color('be282c'),13);draw_line(rail-Vector2(0,4),rail+Vector2(316*maxf(hp,0)*.01,-4),Color('f8684e'),2)
+ draw_line(rail+Vector2(0,19),rail+Vector2(308,19),Color('342939'),5);draw_line(rail+Vector2(0,19),rail+Vector2(308*(p.xp%100)*.01,19),Color('56aab9'),4)
+ emblem('guard',Rect2(crest-Vector2.ONE*25,Vector2.ONE*50));draw_circle(crest+Vector2(11,21),15,Color('16111a'));text(str(1+int(p.xp/100)),crest.x-4,crest.y+27,30,16,gold)
+ var q=Vector2(bounds.end.x-42,top+26);buttons.append([Rect2(q-Vector2.ONE*34,Vector2.ONE*68),'pause'])
+ for j in [-1,0,1]:draw_line(q+Vector2(-19,13*j),q+Vector2(20,13*j),Color(ivory,.72),6,true)
  if hint!=last_hint or until>t:last_hint=hint;show_until=t+3.6
  if t<show_until and t>=until:
-  var fade=clampf((show_until-t)*3.,0,1);box(Rect2(348,top,584,41),Color(.02,.03,.04,.55*fade));text(hint,350,top+28,580,20,Color(ivory,fade))
+  var fade=clampf((show_until-t)*3.,0,1);box(Rect2(431,top,508,41),Color(.02,.03,.04,.55*fade));text(hint,433,top+28,504,20,Color(ivory,fade))
  draw_pads()
  if ledge:text('Jump to climb   /   Down to drop',386,158,508,23,gold)
 func overlay():
