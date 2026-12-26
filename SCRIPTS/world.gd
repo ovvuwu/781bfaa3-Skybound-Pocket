@@ -12,7 +12,7 @@ var here=''
 const groups=[[0],[0,2],[1,3],[4,2,4],[3,2,1],[5]]
 const keys={KEY_A:'left',KEY_D:'right',KEY_SPACE:'jump',KEY_X:'dodge',KEY_S:'down',KEY_H:'heavy',KEY_SHIFT:'slide',KEY_F:'guard',KEY_J:'hit',KEY_K:'rise',KEY_L:'spin',KEY_E:'use',KEY_Q:'tonic'}
 func begin(n,resume=false):
- idx=n;code='';unlocked=false;read=false;wave=0;pulse=0.;world_time=0.;rest=resume and p.checkpoint==idx
+ sector=-1;idx=n;code='';unlocked=false;read=false;wave=0;pulse=0.;world_time=0.;rest=resume and p.checkpoint==idx
  var y=[528,457,516,418,481,517][idx]
  floors=[[-330,333,328],[0,550,1050],[1190,y,850],[2200,550,1100],[3480,550,992],[784,430,266],[1020,282,310],[1420,212,460],[1860,319,312],[2810,384,355]]
  if idx>=2:floors.append([3250,320,408])
@@ -22,6 +22,9 @@ func begin(n,resume=false):
   3:floors.append_array([[2090,455,108],[402,433,196],[2520,395,169],[3760,245,241]])
   4:floors.append_array([[278,391,210],[1152,403,183],[2342,348,292]])
   5:floors.append_array([[368,412,224],[1852,420,242],[3761,445,160]])
+ # Alternate, optional approaches above the main causeway.
+ var bypass=[[[553,328,173],[1320,366,175]],[[643,311,199],[2240,347,249]],[[692,236,190],[2735,289,169]],[[684,296,184],[2310,262,185]],[[510,277,199],[2637,257,240]],[[607,297,217],[2706,263,340]]]
+ floors.append_array(bypass[idx])
  enemies.clear()
  if idx==5:spawn(2880,550,5)
  else:
@@ -107,9 +110,18 @@ func traverse(dt):
    rest=true;hp=100;toast('Checkpoint • Health restored')
    if idx==current():p.checkpoint=idx;save()
  cam=lerpf(cam,clampf(pos.x-466,-285,3432),1-exp(-dt*8));prompt()
+const sectors=[['Broken Bonds','The Empty Bier','Sun Gate'],['Dust Market','The Last Caravan','West Bridge'],['Chain Walk','Watch Barracks','War Archive'],['Hanging Cells','The Flood Engine','Black Sluice'],['Eclipse Ridge','The Lost Convoy','Ash Rampart'],['Tribunal','The Empty Seats','Cup of the Oath']]
+var sector=-1
+var caption_end=0.
 var last_hint=''
 var show_until=0.
 func field():
+ var part=2 if pos.x>=2700 else (1 if pos.x>=1190 else 0)
+ if part!=sector:
+  sector=part;caption_end=t+3.25
+ if t<caption_end:
+  var alpha=minf(1.,(caption_end-t)*2.4)
+  text('%02d   /   %s'%[idx+1,sectors[idx][sector].to_upper()],414,94,452,18,Color(gold,alpha))
  for i in 40:box(Rect2(0,560+i*4,1280,4),Color(.026,.023,.065,.69*smoothstep(0.,34.,i)))
  if idx in [0,3]:motes()
  for a in [[470,550,'Twin blades',idx==0 and not p.bag[1]],[1635,212,'Record',idx not in p.secret],[2460,550,'Seal  '+codes[idx],true],[3030,384,'Key',idx==2 and not p.bag[5]],[3995,550,'Open' if unlocked else 'Gate',true]]:

@@ -70,6 +70,8 @@ func _ready():
  gear[11]=[oval('Head',Vector3(0,1.854,0),Vector3(.235,.154,.251),'4c5158'),oval('Head',Vector3(0,1.822,0),Vector3(.24,.026,.259),'b49a69')]
  gear[2]=[shell('Chest','4c5158',[[113,0,41,25],[133,0,46,29],[160,0,40,26],[178,0,34,23]]),shell('Chest','b49a69',[[168,0,38,26],[172,0,37,25]])]
  gear[6]=[oval('Chest',Vector3(0,1.39,.147),Vector3(.083,.089,.018),'b49a69')]
+ for j in 8:
+  var a=j*PI/4.;var ray=brick("Chest",Vector3(.052*sin(a),1.39+.052*cos(a),.151),Vector3(.008,.023,.011),"b49a69");ray.rotation.z=-a;gear[6].append(ray)
  gear[10]=[];gear[13]=[];gear[12]=[]
  for side in [-1,1]:
   var s='L' if side==1 else 'R';var arm=s+'Arm';var fore=s+'Elbow';var hand=s+'Hand';var thigh=s+'Hip';var leg=s+'Knee';var foot=s+'Foot'

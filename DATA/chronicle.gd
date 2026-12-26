@@ -60,7 +60,7 @@ func tex(s):
  if not textures.has(s):textures[s]=load('res://ART/'+s+'.png')
  return textures[s]
 func pic(s,r,c=Color.WHITE):draw_texture_rect(tex(s),r,false,c)
-func bg(i):return 'WORLD/'+str(i)
+func bg(i):return ('OATH/plate' if i<6 else 'WORLD/')+str(i)
 func box(r,c):draw_rect(r,c)
 const sans=preload('res://ART/IMPERIAL/NotoSans-SemiBold.ttf')
 const family=['Inventory','Armory','Shop','Quests','Clan','Leaderboard','Season','Battle Pass','Daily Rewards','Featured Event','Mail','Friends','Settings','Modes','gold','silver','gems','back','pause','map','helm','boots','gloves','ingot','eye','sun','key','arrows']

@@ -73,7 +73,8 @@ func _ready():
 func build(g):
  for n in road.get_children():n.queue_free()
  region=g.idx;far_art=backdrop(road,g.idx,Vector3(0,0,-40),Vector2(78,36))
- far_art.material_override.albedo_color=[Color('555878'),Color('9a939d'),Color('737b96'),Color('607d88'),Color('ae8276'),Color('887792')][region]
+ far_art.material_override.albedo_texture=load('res://ART/OATH/horizon%d.png'%region)
+ far_art.material_override.albedo_color=Color(.87,.86,.92)
  pennants.clear()
  for f in g.floors:
   var h=6. if f[2]>=800 else .82
@@ -82,10 +83,16 @@ func build(g):
   block(road,pt+Vector3(0,-.067,-1.),Vector3(f[2]/64.,.134,2.34),'99876a')
  # Recessed arcades: masonry grouped per material, not one draw per stone.
  foe_nodes.clear();lamps.clear();spikes.clear();var batches={}
+ landmarks(batches)
  # Paired vaulted bays alternate with open sight lines to the far city.
  for i in 6:
   var x=7.64+i*12.15;var z=-2.98 if i%2==0 else -3.72
   if i%2==1 and region in [1,2,4]:z-=2.2
+  if i%3!=2 or region==5:
+   var torch=Vector3(x-7.16,.18,-2.52)
+   piece(batches,torch-Vector3.UP*1.66,Vector3(.16,3.24,.16),0.,'iron')
+   lamps.append(block(road,torch,Vector3(.01,.44,.23),'ff8c35',true))
+   continue
   for bay in 2:
    var cx=x+bay*4.38
    if bay==0 or i%2==0:
@@ -146,6 +153,8 @@ func piece(b,pt,sz,angle=0.,key='rock'):
  if not b.has(key):b[key]=[]
  b[key].append(Transform3D(Basis(Vector3.BACK,angle)*Basis.from_scale(sz),pt))
 func theatre(g,x,q):
+ for w in wheels:
+  if region==3:w.rotation.z=g.world_time*.16
  gate.visible=not g.unlocked
  for spike in spikes:spike.position.y=-3.3+(.66 if fmod(g.world_time,2.8)>1.54 else .125)
  for item in pennants:
@@ -162,7 +171,7 @@ func theatre(g,x,q):
   var n=foe_nodes[i];n.visible=(e.hp>0 or e.timer>0) and absf(e.x/64.-x)<13
   if not n.visible:continue
   if n.get_meta('kind',-1)!=e.k:
-   n.set_meta('kind',e.k);n.mesh=load('res://ART/ENEMIES/guard%d.obj'%e.k);var skin=ShaderMaterial.new();skin.shader=preload('res://SCRIPTS/foe_motion.gdshader');skin.set_shader_parameter('skin',load('res://ART/ENEMIES/%d.png'%e.k));n.material_override=skin;n.layers=3;n.set_meta('walk',0.);n.set_meta('phase',float(e.k));n.set_meta('lean',0.)
+   n.set_meta('kind',e.k);n.mesh=load('res://ART/ENEMIES/guard%d.obj'%e.k);var skin=ShaderMaterial.new();skin.shader=preload('res://SCRIPTS/foe_motion.gdshader');skin.set_shader_parameter('skin',load('res://ART/ENEMIES/%d.png'%e.k));skin.set_shader_parameter('dye',[Color('d3c6ac'),Color('be9c75'),Color('a5c5d8'),Color('bec0d0'),Color('8cd5cd'),Color('e7ad73')][e.k]);n.material_override=skin;n.layers=3;n.set_meta('walk',0.);n.set_meta('phase',float(e.k));n.set_meta('lean',0.)
    var shade=contact_shadow.duplicate();n.add_child(shade);shade.position=Vector3(0,.008,0);shade.visible=true;shade.pixel_size=.008
   var h=[125,152,115,146,132,213][e.k]/64.;var dt=0. if g.page=='Pause' else minf(.067,get_process_delta_time());var blend=1.-exp(-18.*dt)
   var walking=lerpf(n.get_meta('walk'),1. if e.state in ['patrol','chase'] else 0.,blend);var ph=n.get_meta('phase')+dt*(6. if e.state=='patrol' else 12.)
@@ -186,7 +195,7 @@ func sync(g):
  if field:
   if region!=g.idx:build(g)
   side.current=true;var x=(g.cam+640.)/64.;side.position=Vector3(x,0,360./(64.*tan(deg_to_rad(16.))))
-  far_art.position.x=x*.8;hero.position=Vector3(g.pos.x/64.,(360.-g.pos.y)/64.,0);yaw=lerp_angle(yaw,g.face*1.29,1.-exp(-get_process_delta_time()*float(61 if g.atk>=0 else 28)));hero.rotation.y=yaw;env.fog_density=.011 if region in [0,3,5] else .012;env.fog_light_color=Color('3e4653')
+  far_art.position.x=x*.84+4.2;hero.position=Vector3(g.pos.x/64.,(360.-g.pos.y)/64.,0);yaw=lerp_angle(yaw,g.face*1.29,1.-exp(-get_process_delta_time()*float(61 if g.atk>=0 else 28)));hero.rotation.y=yaw;env.fog_density=.011 if region in [0,3,5] else .012;env.fog_light_color=Color('3e4653')
   theatre(g,x,q)
   sun.light_energy=[.94,1.4,1.18,.91,1.33,1.12][g.idx];sun.light_color=[Color('bdcad8'),Color('ffe2b5'),Color('ffdcc7'),Color('91d8df'),Color('e8bf9c'),Color('ffdc9a')][g.idx]
  else:
@@ -199,3 +208,53 @@ func sync(g):
   for j in flames.size():flames[j].scale.y=1.+.37*sin(g.t*9+j*1.7)
  contact_shadow.visible=not field or g.grounded;contact_shadow.position=hero.position+Vector3(0,.014,0)
  hero.pose(g,field,g.try_move if inspect else 0.)
+var wheels=[]
+func wheel_at(pt,radius,steel):
+ var pivot=Node3D.new();road.add_child(pivot);pivot.position=pt;wheels.append(pivot)
+ var m=TorusMesh.new();m.inner_radius=radius-.17;m.outer_radius=radius+.12;m.rings=40;m.ring_segments=8
+ var rim=MeshInstance3D.new();rim.mesh=m;rim.material_override=mat(steel);pivot.add_child(rim);rim.rotation.x=PI/2
+ for i in 5:block(pivot,Vector3.ZERO,Vector3(radius*2,.12,.18),steel).rotation.z=i*PI/5
+func landmarks(b):
+ wheels.clear()
+ for i in 6:
+  var x=5.+i*12.15
+  var foot=Vector3(x,-3.15,-5.2)
+  match region:
+   0:
+    # Split obelisks, chains and sarcophagi
+    for d in [-1,1]:
+     var post=foot+Vector3(d*3.65,0,0)
+     piece(b,post+Vector3.UP*3.55,Vector3(1.18,7.1,1.23),0.,'shale')
+     for top in [.25,6.45,6.78]:piece(b,post+Vector3.UP*top,Vector3(1.55,.25,1.56))
+     for link in 23:
+      var u=link/22.;piece(b,post+Vector3(-d*(.68+u*2.1),5.54-3.1*sin(u*1.75),.79),Vector3(.19,.087 if link%2 else .14,.09),-d*atan(2.58*cos(u*1.75)),'987653')
+    piece(b,foot+Vector3.UP*.59,Vector3(3.8,1.18,1.35),0.,'slate');piece(b,foot+Vector3(.34,1.42,0),Vector3(4.,.32,1.7),.12,'shale')
+   1,4:
+    # Dismantled market canvas and military waystations
+    for d in [-1,1]:
+     var high=3.05+.5*d;piece(b,foot+Vector3(d*2.55,high*.5,0),Vector3(.12,high+.43,.12),.03*d,'wood')
+     for j in 8:piece(b,foot+Vector3(d*(j+.5)*.32,2.32+(j+.5)*(.092+.064*d),0),Vector3(.36,.06,2.2),d*(.28+.19*d),'6d3530' if region==4 else '998364')
+    for j in 5:piece(b,foot+Vector3(2.8+j*.47,.53,-.5),Vector3(.33,1.14+sin(j)*.49,.51),-.24,'wood')
+    if region==4:wheel_at(foot+Vector3(-2.,.94,1.),.91,'wood')
+   2:
+    for j in 14:
+     var p0=foot+Vector3(j*.87-6.,0,1.)
+     piece(b,p0+Vector3.UP*.63,Vector3(.08,1.31,.15),0.,'iron')
+     piece(b,p0+Vector3(.43,.71,0),Vector3(.08,1.39,.15),.66,'iron')
+    piece(b,foot+Vector3.UP*1.33,Vector3(12.2,.12,.18),0.,'iron')
+    for d in [-1,1]:piece(b,foot+Vector3(3.21*d,4.8,1.),Vector3(.095,9,.13),-.61*d,'iron')
+   3:
+    if i%2==0:wheel_at(foot+Vector3(1.6,3.24,0),3.43,'987653')
+    for j in 3:
+     var pt=foot+Vector3(-3+j*3.1,5.7+sin(i+j),0)
+     for d in [-1,1]:piece(b,pt+Vector3(0,d*.79,0),Vector3(1.4,.13,1.3),0.,'iron')
+     for bar in 6:piece(b,pt+Vector3(-.64+.255*bar,0,.57),Vector3(.047,1.58,.08),0.,'iron')
+     piece(b,pt+Vector3.UP*2.,Vector3(.068,2.48,.07),0.,'iron')
+   5:
+    # Empty council thrones and hammered brass cups
+    for d in [-1,1]:
+     var throne=foot+Vector3(d*3.32,0,0)
+     piece(b,throne+Vector3.UP*1.4,Vector3(1.54,2.8,.51),0.,'wood');piece(b,throne+Vector3(0,.55,.4),Vector3(1.7,.87,1.34))
+     for a in [-1,1]:piece(b,throne+Vector3(a*.76,1.53,.18),Vector3(.12,3.08,.38),0.,'987653')
+    block(road,foot+Vector3.UP*1.24,Vector3(3.45,.24,3.45),'shale',true);block(road,foot+Vector3.UP*.59,Vector3(.85,1.18,1.58),'rock',true)
+    for h in [[1.48,.18,.66,.16],[1.77,.15,.54,.16],[2.24,1.06,.62,.22]]:block(road,foot+Vector3.UP*h[0],Vector3(h[1],h[2],h[3]),'b49a69',true)

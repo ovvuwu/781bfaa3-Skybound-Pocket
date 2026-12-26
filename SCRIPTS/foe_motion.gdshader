@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D skin : source_color, filter_linear_mipmap;
+uniform vec4 dye : source_color;
 uniform vec4 motion; // clock, gait, wind-up, follow-through
 uniform vec3 reaction;
 void vertex(){
@@ -21,6 +22,8 @@ void fragment(){
  vec4 paint=texture(skin,UV);
  if(paint.a<.32)discard;
  ALBEDO=mix(paint.rgb,vec3(dot(paint.rgb,vec3(.21,.72,.07))),.16);
+ float rim=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),3.);
+ ALBEDO*=mix(vec3(1.),dye.rgb,.32);
  ROUGHNESS=.61;METALLIC=.18;
- EMISSION=ALBEDO*(vec3(.165)+reaction.y*vec3(.52,.21,.059)+reaction.z*vec3(.84,.64,.46));
+ EMISSION=dye.rgb*.095*rim+ALBEDO*(vec3(.165)+reaction.y*vec3(.52,.21,.059)+reaction.z*vec3(.84,.64,.46));
 }
