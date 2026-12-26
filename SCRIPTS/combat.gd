@@ -10,6 +10,14 @@ var inv=0.
 var stun=0.
 var slide=0.
 var ledge=false
+var pull=0.
+var lip=Vector2.ZERO
+var run_time=0.
+var motion='idle'
+var step_distance=0.
+var tilt=0.
+func body_height():return 66 if slide>0 else 121
+
 var atk=-1
 var elapsed=0.
 var strike=0
@@ -42,12 +50,13 @@ func defending():return holding('guard') and grounded and not ledge and slide<=0
 func buzz(ms):
  if p.controls.get('vibe',false) and OS.has_feature('mobile'):Input.vibrate_handheld(ms)
 func cancel():
- atk=-1;chain=0.;stage=0;buffered=false;slide=0.;ledge=false;recovery=0.;drop_lock=0.
+ pull=0.;atk=-1;chain=0.;stage=0;buffered=false;slide=0.;ledge=false;recovery=0.;drop_lock=0.
 func can_cut():return atk>=0 and atk!=1 and strike>0 and elapsed>=length*.72
 func jump():
  if dead>0 or stun>0 or (atk>=0 and not can_cut()) or slide>0:return
  if ledge or grounded or jumps<2:
-  if ledge:pos.x+=face*15;drop_lock=.25
+  if ledge:
+   ledge=false;pull=.32;vel=Vector2(0,-1);drop_lock=.42;motion='mantle';fx(4);return
   jumps=1 if ledge or grounded or grace>0 else 2;grounded=false;grace=0.;ledge=false;vel.y=-628;fx(4);chain=0;stage=0;atk=-1;buffered=false;pulse_pad.jump=t+.11
 func attack(n,step=0):
  if dead>0 or stun>0 or atk>=0 or slide>0 or ledge:return
@@ -65,7 +74,7 @@ func attack(n,step=0):
   spec=[-1,0,1,[.48,.54,.69][j] if spear else [.69,.76,.91][j],.54,210 if spear else 152,[23,26,36][j] if spear else [34,36,47][j]]
   if atk==1:spec=[-1,0,1,.91 if spear else 1.24,.61,242 if spear else 174,49 if spear else 69]
   if atk==5:spec=[-1,0,1,.69,.34,180 if spear else 155,31 if spear else 46]
- clip=spec[0];start_frame=spec[1];frames=spec[2];length=spec[3];contact=spec[4];reach=spec[5];strength=spec[6]
+ clip=spec[0];start_frame=spec[1];frames=spec[2];length=spec[3];contact=spec[4];reach=mini(spec[5],{0:128,1:99,7:174,8:127}[w]+(10 if atk==1 else 0));strength=spec[6]
  expiry=world_time+length+.12;fx(2)
 func press(k):
  if dead>0 or stun>0:return
@@ -107,10 +116,13 @@ func alive():
   if e.hp>0:return true
  return false
 func deal():
+ if not self.land.broken and absf(pos.y-384)<60 and (2865-pos.x)*face>0 and absf(2865-pos.x)<reach:self.land.broken=true;fx(6)
  fx(2)
  for e in enemies:
   var dx=(e.x-pos.x)*face;var dy=e.y-pos.y
-  if e.hp<=0 or absf(dx)>(reach+(30 if e.k==5 else 0)) or (dx< -34 and atk!=3) or dy<(-206 if atk==2 else -106) or dy>(168 if atk==5 else 86):continue
+  if e.hp<=0 or absf(dx)>(reach+(30 if e.k==5 else 0)) or (dx< -18 and atk!=3) or dy<(-206 if atk==2 else -106) or dy>(168 if atk==5 else 86):continue
+  var tangent=maxf(0.,absf(dy)-64.)/180.
+  if absf(dx)>reach*(1.-tangent*tangent)+(24 if e.k==5 else 0):continue
   var protected=e.state=='block' or (e.k in [1,3,5] and e.state not in ['recover','hit'])
   var power=strength+p.level*3
   if protected and atk!=1:power=maxi(3,int(power*.36))
@@ -124,7 +136,7 @@ func deal():
   elif not protected and e.k not in [3,5]:
    e.state='hit';e.timer=.26;e.x=clampf(e.x+face*16,e.base-205,e.base+205)
 func fight(dt):
- if slide>0 and slide<=dt:vel.x=0.
+ if slide>0 and slide<=dt:vel.x=0. if evasion else face*minf(absf(axis_x())*352.,absf(vel.x))
  impact=maxf(0,impact-dt);inv-=dt;stun-=dt;slide-=dt;chain-=dt
  recovery-=dt;drop_lock-=dt
  if atk>=0:
@@ -144,7 +156,7 @@ func fight(dt):
   if e.state=='wind':
    if e.timer<=0:
     e.state='swing';e.timer=.16
-    if d<reach+20 and absf(pos.y-e.y)<(124 if k==5 else 83) and dx*e.face>=-15:hurt([12,25,10,22,19,28][k],e.face)
+    if d<reach+20 and pos.y-body_height()<e.y-(76 if k in [2,3] else 38) and pos.y>e.y-(124 if k==5 else 83) and dx*e.face>=-15:hurt([12,25,10,22,19,28][k],e.face)
     fx(2)
    continue
   if e.timer>0:continue

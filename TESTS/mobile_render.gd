@@ -17,11 +17,11 @@ func test():
   print('Layout PASS ',dims)
  g.begin(0);g.enemies.clear();g.set_physics_process(false)
  for fps in [30,60,120]:
-  g.reset_actor();g.pos.x=422;g.pointer(0,g.center('stick')+Vector2(99,0),true);g.pointer(1,g.center('hit'),true);g.pointer(1,g.center('hit'),false)
-  for frame in fps:
+  g.reset_actor();g.pos.x=470;g.pointer(0,g.center('stick')+Vector2(99,0),true);g.pointer(1,g.center('hit'),true);g.pointer(1,g.center('hit'),false)
+  for frame in int(fps*1.2):
    for tick in int(120/fps):g._physics_process(1./120.)
    if frame%10==0:await process_frame
-  assert(g.atk==-1 and g.grounded and g.vel.x==344)
+  assert(g.atk==-1 and g.grounded and g.vel.x==448)
   print('Simulation ',fps,' position ',g.pos.x)
  for w in [0,1,7,8]:
   g.reset_actor();g.p.blade=w;g.press('heavy')

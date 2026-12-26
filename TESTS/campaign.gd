@@ -17,7 +17,7 @@ func test():
    if g.page=='The order':g.action('keep');continue
    if g.page=='Mechanism':
     for digit in g.codes[n]:g.action('seal'+digit)
-   if g.here!='':g.action('use');continue
+   if g.here not in ['', 'ladder','lever','cache']:g.action('use');continue
    var x=g.pos.x;var close=false
    for e in g.enemies:
     if e.hp>0 and absf(e.x-x)<115 and absf(e.y-g.pos.y)<90:

@@ -19,7 +19,9 @@ var yaw=1.29
 func mat(k):
  if cache.has(k):return cache[k]
  var m=StandardMaterial3D.new()
- if k in ['slate','shale']:
+ if k.begins_with('region/'):
+  var base='res://ART/REGIONS/'+k.substr(7);m.albedo_texture=load(base+'.png');m.normal_enabled=true;m.normal_texture=load(base+'_n.png');m.normal_scale=.82;m.uv1_triplanar=true;m.uv1_world_triplanar=true;m.uv1_scale=Vector3.ONE*.29;m.albedo_color=Color(.80,.80,.84)
+ elif k in ['slate','shale']:
   m=mat('rock').duplicate();m.albedo_color=Color('54516b' if k=='slate' else '716575');m.uv1_scale=Vector3.ONE*.63
  elif k in ['rock','wood','iron']:
   m.albedo_texture=load('res://ART/IMPERIAL/'+k+'.png');m.uv1_triplanar=true;m.uv1_world_triplanar=true;m.uv1_scale=Vector3.ONE*.36
@@ -70,17 +72,14 @@ func _ready():
   var fire=OmniLight3D.new();court.add_child(fire);fire.position=q+Vector3(0,1.54,0);fire.light_color=Color('ff8730');fire.omni_range=3.8;fire.light_energy=2.8
   for j in 3:
    var sp=Sprite3D.new();sp.texture=load('res://ART/ENEMIES/0.png');sp.pixel_size=.0049;court.add_child(sp);sp.position=Vector3(d*(2.1+j*.63),.82,-8-j*1.45);sp.flip_h=d<0
+var works
+var active_land
 func build(g):
  for n in road.get_children():n.queue_free()
  region=g.idx;far_art=backdrop(road,g.idx,Vector3(0,0,-40),Vector2(78,36))
  far_art.material_override.albedo_texture=load('res://ART/OATH/horizon%d.png'%region)
  far_art.material_override.albedo_color=Color(.87,.86,.92)
  pennants.clear()
- for f in g.floors:
-  var h=6. if f[2]>=800 else .82
-  var pt=Vector3((f[0]+f[2]*.5)/64.,(360.-f[1])/64.,0)
-  block(road,pt+Vector3(0,-h/2,-1.05),Vector3(f[2]/64.,h,2.38),"slate")
-  block(road,pt+Vector3(0,-.067,-1.),Vector3(f[2]/64.,.134,2.34),'99876a')
  # Recessed arcades: masonry grouped per material, not one draw per stone.
  foe_nodes.clear();lamps.clear();spikes.clear();var batches={}
  landmarks(batches)
@@ -88,7 +87,7 @@ func build(g):
  for i in 6:
   var x=7.64+i*12.15;var z=-2.98 if i%2==0 else -3.72
   if i%2==1 and region in [1,2,4]:z-=2.2
-  if i%3!=2 or region==5:
+  if i not in [[0,2,5],[1],[2,4],[0,3],[4],[2,5]][region]:
    var torch=Vector3(x-7.16,.18,-2.52)
    piece(batches,torch-Vector3.UP*1.66,Vector3(.16,3.24,.16),0.,'iron')
    lamps.append(block(road,torch,Vector3(.01,.44,.23),'ff8c35',true))
@@ -122,9 +121,7 @@ func build(g):
    for j in 4:piece(batches,Vector3(x-6.5+j,h-4.6,-14.5),Vector3(.58,.8,.75))
  for j in 18:
   var v=Vector3(j*.23-1.05,-2.96,-.83-.35*sin(j*4));piece(batches,v,Vector3(.25,.08+.18*absf(sin(j*7)),.34),j*.53,'shale')
- for f in g.floors:
-  var span=f[2]/64.;var count=ceili(span/.93)
-  for j in count:piece(batches,Vector3(f[0]/64.+(j+.5)*span/count,(360.-f[1])/64.-.13,.11),Vector3(span/count-.013,.26,.17),0.,'rock' if j%4 else '776957')
+ works=preload('res://SCENES/REGIONS/Works.tscn').instantiate();road.add_child(works);works.build(self,g,batches);active_land=g.land
  piece(batches,Vector3(-3.,-5.97,-1.05),Vector3(6,6,2.38),0.,"slate")
  piece(batches,Vector3(-2.6,-1.57,-.94),Vector3(5.14,3.74,2.17),0.,'slate')
  piece(batches,Vector3(-2.6,.34,-.94),Vector3(5.14,.17,2.28),0.,'rock')
@@ -193,11 +190,15 @@ func sync(g):
  if last_quality!=q:
   last_quality=q;get_viewport().scaling_3d_scale=[.68,.86,1.][q];get_viewport().msaa_3d=Viewport.MSAA_2X if q==2 else Viewport.MSAA_DISABLED;sun.shadow_enabled=q>0
  if field:
-  if region!=g.idx:build(g)
+  if active_land!=g.land:build(g)
+  works.tick(g)
   side.current=true;var x=(g.cam+640.)/64.;side.position=Vector3(x,0,360./(64.*tan(deg_to_rad(16.))))
   far_art.position.x=x*.84+4.2;hero.position=Vector3(g.pos.x/64.,(360.-g.pos.y)/64.,0);yaw=lerp_angle(yaw,g.face*1.29,1.-exp(-get_process_delta_time()*float(61 if g.atk>=0 else 28)));hero.rotation.y=yaw;env.fog_density=.011 if region in [0,3,5] else .012;env.fog_light_color=Color('3e4653')
+  if region==1:
+   var wood=smoothstep(22.,33.,x);env.fog_light_color=Color('52493d').lerp(Color('405e4f'),wood);env.fog_density=.012+wood*.019
+  if region==2:env.fog_light_color=Color('768ba8');env.fog_density=.026
   theatre(g,x,q)
-  sun.light_energy=[.94,1.4,1.18,.91,1.33,1.12][g.idx];sun.light_color=[Color('bdcad8'),Color('ffe2b5'),Color('ffdcc7'),Color('91d8df'),Color('e8bf9c'),Color('ffdc9a')][g.idx]
+  sun.light_energy=[.94,1.4,1.18,.91,1.33,1.12][g.idx];sun.light_color=[Color('bdcad8'),Color('ffe2b5'),Color('a8c9ee'),Color('91d8df'),Color('e8bf9c'),Color('ffdc9a')][g.idx]
  else:
   cam.current=true;env.fog_light_color=Color('bcc1ca');env.fog_density=.022;sun.light_energy=g.light_power if inspect else 1.12;sun.light_color=Color('ffe9d3')
   cam.position=Vector3(.06*sin(g.t*.32),1.11,5.32 if not inspect else 5.45/g.zoom_factor);cam.look_at(Vector3(0,.98,0));hero.rotation.y=g.angle if inspect else -.27
@@ -216,7 +217,7 @@ func wheel_at(pt,radius,steel):
  for i in 5:block(pivot,Vector3.ZERO,Vector3(radius*2,.12,.18),steel).rotation.z=i*PI/5
 func landmarks(b):
  wheels.clear()
- for i in 6:
+ for i in [[0,2,5],[0,1],[1,3,5],[0,2,4],[1,3,4],[0,2,4]][region]:
   var x=5.+i*12.15
   var foot=Vector3(x,-3.15,-5.2)
   match region:

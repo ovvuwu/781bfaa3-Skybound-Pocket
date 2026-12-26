@@ -1,0 +1,7 @@
+# 0.8 | Service galleries
+
+`SCRIPTS/terrain.gd` bakes each chapter route into lane segments [left, start y, width, end y, role]. 64 units = 1 m. Physics is swept one-way foot contact, not full 3D simulation. `SCENES/REGIONS/Works.tscn` takes that same set and batches slabs, fascia, brackets and supports through stage.gd. `ART/REGIONS/<family>` contains wall/road/deck/fracture maps with matching normals. The city transitions into the grove. Frozen fortress, desert outpost and underground routes reuse the story order. Background props never block the playing lane.
+
+Step on the brass treadle just past the checkpoint, turn back to the ladder and use the hand. Pull the lever on the gallery. Jump onto the counterweight lift and cross the unstable slab before it falls. Strike the barricade and open the chest once per chapter. The upper approach has a release handle for players who bypassed the treadle. Stage flags reset on chapter entry; loot persists. Test `TESTS/service.gd` runs this route by input from the tomb checkpoint. `TESTS/works.gd` tests individual mechanisms in each chapter. Use an isolated user directory and TFC_ISOLATED_TEST=1 for tests.
+
+Limits: authored slope and edge strips, not a complete editor autotile kit. Region silhouettes and materials vary but chapters share the service-gallery mechanism. Blended procedural gait, no full body IK. Contact is evaluated with timed weapon-specific bounds, not exact triangle intersections. Mobile hardware performance and thumb reach require device testing.

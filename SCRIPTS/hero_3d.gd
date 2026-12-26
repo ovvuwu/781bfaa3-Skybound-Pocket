@@ -24,6 +24,8 @@ func bone(id,parent,x,y,z=0.):
  if parent!='':set_bone_parent(i,find_bone(parent));pt-=origin[parent]
  set_bone_rest(i,Transform3D(Basis.IDENTITY,pt));reset_bone_pose(i)
  var mount=BoneAttachment3D.new();mount.name=id+'Mount';add_child(mount);mount.bone_idx=i;joints[id]=mount
+var covered=0.
+var lean=0.
 var weight=1.
 var gait=0.
 var prev_clock=-1.
@@ -108,7 +110,7 @@ func pose(g,field,preview):
  var dt=clampf(clock-prev_clock,0.,.075) if not reset else 0.;previous_field=field;prev_clock=clock
  weight=1. if reset else 1.-exp(-dt*(48. if field and g.atk>=0 else 22.))
  if field and g.atk>=0 and g.impact>(.051 if g.atk==1 else .074):weight*=.16
- if reset:landing=0.;trail.clear();stance=0.;airborne=false
+ if reset:covered=g.step_distance;lean=0.;landing=0.;trail.clear();stance=0.;airborne=false
  if field and airborne and g.grounded:landing=1.
  airborne=field and not g.grounded;landing=maxf(0.,landing-dt*4.7)
  var compress=sin(landing*PI)*.105
@@ -121,8 +123,15 @@ func pose(g,field,preview):
   local_frame=(g.start_frame+local_frame*(g.frames-1))/maxf(1,total-1)
  var sample_at=clampf(local_frame*6,0,5.999);var frame=int(sample_at)
  var swing=sin(PI*clampf(phase,0,1)) if a>=0 else 0.;var crouch=field and g.slide>0;var guard=field and g.defending();var air=field and not g.grounded
- var speed_ratio=minf(1.,speed/300.) if not air and not crouch else 0.
- stance=lerpf(stance,speed_ratio,1.-exp(-dt*18.));gait=fmod(gait+dt*(6.+speed*.026),TAU)
+ var pace=smoothstep(198.,352.,speed);var sprint=smoothstep(354.,446.,speed)
+ var step=clampf(g.step_distance-covered,0.,36.) if field else 0.;covered=g.step_distance
+ var climbing=field and (g.ledge or g.pull>0 or g.land.climbing>0)
+ var ladder=field and g.land.climbing>0
+ var pull=sin(PI*g.pull/.32) if field else 0.
+ var drive=0. if not field else {'start':.14,'turn':-.22,'stop':-.13,'sprint':.17,'run':.075}.get(g.motion,0.)
+ lean=lerpf(lean,drive,1.-exp(-dt*15.))
+ var speed_ratio=smoothstep(0.,92.,speed)*(.61+.29*pace+.1*sprint) if not air and not crouch else 0.
+ stance=lerpf(stance,speed_ratio,1.-exp(-dt*20.));gait=fmod(gait+TAU*step/(104.+48.*pace+25.*sprint),TAU)
  var stride=sin(gait)*stance
  var force=0.;var coil=0.;var follow=0.
  if a>=0:
@@ -134,7 +143,7 @@ func pose(g,field,preview):
  var root=Vector3(.016*sin(t*1.09),.99-(.48 if crouch else 0.)-.82*death-compress-.056*force-.053*absf(stride),.108*force-.06*coil-.092*float(hit))
  set_bone_pose_position(0,get_bone_pose_position(0).lerp(root,weight))
  turn('Pelvis',-death*1.5,smoothstep(.05,.89,phase)*TAU if a==3 else .18*coil-.21*force,.018*breath)
- turn('Chest',.021*breath+.22*stance+.17*force+.9*compress-.09*coil+(.55 if crouch else (-.34 if hit else 0.)),.045*sin(t)+.39*coil-.57*force-.29*follow,.015*sin(t*.9))
+ turn('Chest',.021*breath+.15*stance+lean+.49*pull+.17*force+.9*compress-.09*coil+(.55 if crouch else (-.34 if hit else 0.)),.045*sin(t)+.39*coil-.57*force-.29*follow,.015*sin(t*.9))
  turn('Head',-.04*breath,-.13+.13*sin(t*.66)+.25*force-.2*coil,.025*breath);turn('Mantle',-.14*stance+.048*sin(t*2.9)+.13*compress,.04*sin(t*2)+.14*sin(gait-.49)*stance)
  for item in held:
   item[0].visible=item[1]==p.blade;item[0].rotation.x=lerpf(item[0].rotation.x,1.09-.23*shift-(.49 if p.blade==7 else 0.)+swing*(.55 if p.blade!=8 else .1)-.43*coil+.31*follow,weight)
@@ -143,9 +152,13 @@ func pose(g,field,preview):
   for part in gear[k]:part.visible=on
  for s in ['L','R']:
   var d=1 if s=='L' else -1;var m=stride*d
-  turn(s+'Hip',(-1.32 if crouch else (-.73+.28*clampf(g.vel.y/600.,-1,1) if air and d==1 else m*.68-.135*force-.8*compress)),0.,d*.02)
-  turn(s+'Knee',1.94 if crouch else (.71 if air else maxf(0.,-cos(gait)*d)*stance*.94+.28*force+1.7*compress));turn(s+'Foot',-.24*m-.8*compress)
-  var lift=.12+.03*breath+.24*shift-.4*m
+  if climbing:
+   var reach_cycle=d*sin(g.land.climbing*16.) if ladder else 0.
+   turn(s+'Hip',-.56-.48*reach_cycle-.61*pull);turn(s+'Knee',.97+.5*reach_cycle+.57*pull);turn(s+'Foot',-.3)
+   turn(s+'Arm',-2.5+.52*reach_cycle+.89*pull,0.,d*.04);turn(s+'Elbow',-.51-.64*pull);turn(s+'Hand',.21);continue
+  turn(s+'Hip',(-1.32 if crouch else (-.73+.28*clampf(g.vel.y/600.,-1,1) if air and d==1 else m*(.64+.15*sprint)-.135*force-.8*compress)),0.,d*.02)
+  turn(s+'Knee',1.94 if crouch else (.71 if air else maxf(0.,-cos(gait)*d)*stance*(.64+.4*pace+.32*sprint)+.28*force+1.7*compress));turn(s+'Foot',-.39*m-.8*compress+(g.tilt if field and not air else 0.))
+  var lift=.12+.03*breath+.24*shift-(.28+.19*pace+.12*sprint)*m
   if d==-1 and a>=0:
    lift=lerpf(.15,2.59 if a==1 or p.blade==8 else 1.39,swing)
    if src>=0:lift=sample_arc(arcs[src],frame,sample_at-frame)

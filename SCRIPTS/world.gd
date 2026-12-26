@@ -1,4 +1,5 @@
 extends 'res://SCRIPTS/player_input_manager.gd'
+var land
 var floors=[]
 var cam=0.
 var code=''
@@ -14,17 +15,18 @@ const keys={KEY_A:'left',KEY_D:'right',KEY_SPACE:'jump',KEY_X:'dodge',KEY_S:'dow
 func begin(n,resume=false):
  sector=-1;idx=n;code='';unlocked=false;read=false;wave=0;pulse=0.;world_time=0.;rest=resume and p.checkpoint==idx
  var y=[528,457,516,418,481,517][idx]
- floors=[[-330,333,328],[0,550,1050],[1190,y,850],[2200,550,1100],[3480,550,992],[784,430,266],[1020,282,310],[1420,212,460],[1860,319,312],[2810,384,355]]
+ floors=[[-330,333,328],[0,550,1050],[1190,y,850],[2200,550,1100],[3408,550,1064],[784,430,266],[1020,282,310],[1420,212,460],[1860,319,312],[2810,384,355]]
  if idx>=2:floors.append([3250,320,408])
  match idx:
   1:floors.append_array([[401,426,171],[1762,366,349]])
-  2:floors.append_array([[465,334,176],[2530,433,235]])
-  3:floors.append_array([[2090,455,108],[402,433,196],[2520,395,169],[3760,245,241]])
-  4:floors.append_array([[278,391,210],[1152,403,183],[2342,348,292]])
+  2:floors.append_array([[465,334,176],[186,404,148]])
+  3:floors.append_array([[2090,455,108],[402,433,196],[1235,326,159],[3760,245,241]])
+  4:floors.append_array([[278,391,210],[1152,403,183],[1845,446,151]])
   5:floors.append_array([[368,412,224],[1852,420,242],[3761,445,160]])
  # Alternate, optional approaches above the main causeway.
- var bypass=[[[553,328,173],[1320,366,175]],[[643,311,199],[2240,347,249]],[[692,236,190],[2735,289,169]],[[684,296,184],[2310,262,185]],[[510,277,199],[2637,257,240]],[[607,297,217],[2706,263,340]]]
+ var bypass=[[[553,328,173],[1320,366,175]],[[643,311,199],[2085,250,135]],[[692,236,190],[1858,174,198]],[[684,296,184],[1910,203,185]],[[510,277,199],[1848,194,205]],[[607,297,217],[1970,202,254]]]
  floors.append_array(bypass[idx])
+ floors.append([2228,347,196]);land=preload('res://SCRIPTS/terrain.gd').new();land.bake(floors,[0,1,4,5,3,5][idx])
  enemies.clear()
  if idx==5:spawn(2880,550,5)
  else:
@@ -33,7 +35,7 @@ func begin(n,resume=false):
   if groups[idx].size()>2:spawn(2880,550,groups[idx][2])
  reset_actor();prompt();go('Field');toast(opening[idx]);until=t+5;tracks[1].pitch_scale=.73+idx*.085
 func reset_actor():
- clear_input();cancel();dead=0.;hp=100;stun=0.;inv=1.;vel=Vector2.ZERO;pos=Vector2(2290 if rest else 152,550);grounded=true;face=1;jumps=0;cam=maxf(-285,pos.x-466)
+ motion='idle';run_time=0.;tilt=0.;step_distance=0.;land.climbing=0.;clear_input();cancel();dead=0.;hp=100;stun=0.;inv=1.;vel=Vector2.ZERO;pos=Vector2(2290 if rest else 152,550);grounded=true;face=1;jumps=0;cam=maxf(-285,pos.x-466)
 func prompt():
  here='';hint=goals[idx]
  if idx==0 and pos.x>=410 and pos.x<925:hint='Tap for combo   /   Hold for heavy'
@@ -48,9 +50,18 @@ func prompt():
   elif idx==2 and not p.bag[5]:hint='Find the key above the barracks'
   else:here='lock';hint='Turn the seals'
  if pos.x>4090 and unlocked:here='exit';hint='Enter the passage'
- context_label={'exit':'Enter','record':'Read','key':'Take','daggers':'Take','lock':'Open','hidden':'Read'}.get(here,'')
+ if grounded:
+  if absf(pos.x-2370)<72 and absf(pos.y-347)<4 and not land.pressed:here='release';hint='Release the hatch and descend'
+  if absf(pos.x-2290)<44 and absf(pos.y-550)<6 and land.pressed:here='ladder';hint='Climb to the winch'
+  if absf(pos.x-2362)<65 and absf(pos.y-347)<4 and land.pressed and not land.lift_on:here='lever';hint='Release the counterweight'
+  if absf(pos.x-3120)<62 and absf(pos.y-384)<3 and idx not in p.caches:here='cache';hint='Recover the garrison cache'
+ context_label={'release':'Drop','ladder':'Climb','lever':'Pull','cache':'Open','exit':'Enter','record':'Read','key':'Take','daggers':'Take','lock':'Open','hidden':'Read'}.get(here,'')
 func use():
  match here:
+  'release':land.pressed=true;pos=Vector2(2350,355);grounded=false;vel=Vector2.ZERO;fx(7)
+  'ladder':land.climbing=.69;pos.x=2290;vel=Vector2.ZERO;grounded=false;here='';context_label='';return
+  'lever':land.lift_on=true;fx(7)
+  'cache':p.caches.append(idx);reward(19,22,3);toast('Supply cache    +19 gold    +3 iron')
   'daggers':p.bag[1]=1;save();toast('Twin daggers   /   Equip in Armory')
   'hidden':
    if idx not in p.secret:p.secret.append(idx);reward(15,20,2);toast(whispers[idx]);until=t+5
@@ -77,27 +88,57 @@ func traverse(dt):
   return
  fight(dt)
  if dead>0:return
+ var prev_plate=land.pressed
+ land.carry(self,dt)
+ if not prev_plate and land.pressed:toast('Service hatch open   /   Ladder to the left');fx(7)
+ if pull>0:
+  pull=maxf(0.,pull-dt);var u=1.-pull/.32
+  pos=lip+Vector2(face*lerpf(-16.,24.,smoothstep(.32,.95,u)),132.*(1.-smoothstep(0.,.87,u)))
+  if pull<=0:grounded=true;jumps=0;vel=Vector2.ZERO;prompt()
+  return
+ if land.climbing>0:
+  motion="ladder"
+  if stun>0:land.climbing=0.
+  else:
+   land.climbing=maxf(0.,land.climbing-dt);pos.y=347.+203.*land.climbing/.69;grounded=land.climbing==0.;prompt();return
  var axis=axis_x()
  if ledge:
   if axis*face<-.4:ledge=false;vel.y=90;drop_lock=.3
   else:return
  if axis and atk<0 and stun<=0 and slide<=0 and not defending():face=sign(axis)
- var speed=344. if absf(axis)>=p.controls.run else 218.*absf(axis)/p.controls.run
+ if grounded and absf(axis)>.955 and vel.x*axis>310 and not defending() and atk<0 and slide<=0:run_time+=dt
+ elif grounded or axis*vel.x<0:run_time=0.
+ var sprint=run_time>.42 and absf(axis)>.955
+ var speed=(448. if sprint else 352.) if absf(axis)>=p.controls.run else 192.*absf(axis)/p.controls.run
+ motion='idle'
+ if absf(vel.x)>10 or axis:
+  motion='turn' if vel.x*axis<0 else ('stop' if not axis else ('start' if absf(vel.x)<64 else ('sprint' if sprint else ('run' if speed>=352 else 'walk'))))
+ if defending():motion='guard'
+ elif slide>0:motion='slide'
+ elif atk>=0:motion='strike'
+ elif not grounded:motion='rise' if vel.y<0 else 'fall'
  if defending():speed=91.*absf(axis)
  elif grounded and atk>=0:speed=minf(speed,87. if atk==1 else 292.)
- if stun<=0:vel.x=move_toward(vel.x,sign(axis)*speed,2600*dt)
+ if stun<=0:vel.x=move_toward(vel.x,sign(axis)*speed,(4110 if axis*vel.x<0 else (2820 if grounded else 2110))*dt)
  if slide>0:vel.x=face*(621 if evasion else 490)
  grace-=dt;var old=pos;vel.y=minf(1080,vel.y+1580*dt);pos+=vel*dt;pos.x=clampf(pos.x,(-156 if pos.y<=343 else 22),4370 if unlocked else 3970);grounded=false
- for f in floors:
-  if pos.x>=f[0]-9 and pos.x<=f[0]+f[2]+9 and vel.y>=0 and old.y<=f[1]+.1 and pos.y>=f[1]:
-   grounded=true;grace=.11;jumps=0;pos.y=f[1];vel.y=0
-   if atk==5:
-    if strike==0:deal();strike=1
-    atk=-1
-   if absf(vel.x)>86 and t-last_step>.31:last_step=t;fx(4)
-   break
-  if drop_lock<=0 and slide<=0 and stun<=0 and vel.y>0 and absf(axis)>.1 and atk<0 and absf(pos.x-(f[0] if axis>0 else f[0]+f[2]))<6 and pos.y>f[1]+18 and pos.y<f[1]+78:
-   face=sign(axis);ledge=true;vel=Vector2.ZERO;pos.y=f[1]+56;toast('Jump to climb');break
+ if not land.pressed and pos.y<=351 and pos.y>224 and old.x<2400 and pos.x>2389:pos.x=2389;vel.x=0
+ if not land.broken and pos.y<=386 and pos.y>330 and absf(pos.x-2865)<38:pos.x=2827 if old.x<2865 else 2903;vel.x=0
+ var tile=land.floor_contact(self,old)
+ if tile!=null:
+  if vel.y>150:motion='land'
+  step_distance+=absf(pos.x-old.x);tilt=atan2(tile[3]-tile[1],tile[2])*face
+  grounded=true;grace=.11;jumps=0;pos.y=land.top(tile,pos.x);vel.y=0
+  if atk==5:
+   if strike==0:deal();strike=1
+   atk=-1
+  if absf(vel.x)>86 and t-last_step>.31:last_step=t;fx(4)
+ elif drop_lock<=0 and slide<=0 and stun<=0 and vel.y>0 and absf(axis)>.1 and atk<0:
+  for f in land.surfaces:
+   if f[4]=='fragile' and land.collapse>.53:continue
+   var edge=f[0] if axis>0 else f[0]+f[2];var y=land.top(f,edge)
+   if absf(pos.x-edge)<6 and pos.y>y+18 and pos.y<y+78:
+    face=sign(axis);ledge=true;motion='hang';lip=Vector2(edge,y);vel=Vector2.ZERO;pos=lip+Vector2(-face*16,132);toast('Jump to climb');break
  if not grounded and grace<=0 and jumps==0:jumps=1
  if pos.y>728:inv=0.;hp=1;hurt(250,1);return
  if idx in [1,2,3,4] and absf(pos.x-2610)<48 and pos.y>514 and fmod(world_time,2.8)>1.54:hurt(18,-1)
@@ -124,6 +165,14 @@ func field():
   text('%02d   /   %s'%[idx+1,sectors[idx][sector].to_upper()],414,94,452,18,Color(gold,alpha))
  for i in 40:box(Rect2(0,560+i*4,1280,4),Color(.026,.023,.065,.69*smoothstep(0.,34.,i)))
  if idx in [0,3]:motes()
+ if idx in [2,4]:
+  var snow=idx==2
+  for i in (22 if p.eco else 66):
+   var px=fposmod(373*i-cam*(.17+.11*(i%4))+world_time*(18+i%12 if snow else 129+i%87)+13*sin(world_time+i),1280.)
+   var py=fposmod(89*i+world_time*(38+i%44 if snow else 6)+12*cos(world_time*.7+i),720.)
+   if snow:draw_circle(Vector2(px,py),.83+.44*(i%3),Color(.83,.91,1,.47))
+   elif py>310:draw_line(Vector2(px,py),Vector2(px+9,py-1),Color(.96,.67,.31,.19),1.4)
+
  for a in [[470,550,'Twin blades',idx==0 and not p.bag[1]],[1635,212,'Record',idx not in p.secret],[2460,550,'Seal  '+codes[idx],true],[3030,384,'Key',idx==2 and not p.bag[5]],[3995,550,'Open' if unlocked else 'Gate',true]]:
   if a[3] and absf(pos.x-a[0])<220 and absf(pos.y-a[1])<150:
    var x=a[0]-cam;var y=a[1];draw_circle(Vector2(x,y-60),6,teal);text(a[2],x-88,y-154,176,18)
