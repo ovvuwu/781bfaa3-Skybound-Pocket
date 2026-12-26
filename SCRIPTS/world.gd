@@ -30,10 +30,10 @@ func begin(n,resume=false):
   if groups[idx].size()>2:spawn(2880,550,groups[idx][2])
  reset_actor();prompt();go('Field');toast(opening[idx]);until=t+5;tracks[1].pitch_scale=.73+idx*.085
 func reset_actor():
- clear_input();cancel();dead=0.;hp=100;stun=0.;inv=1.;vel=Vector2.ZERO;pos=Vector2(2290 if rest else 152,550);grounded=true;face=1;jumps=0;cam=maxf(0,pos.x-430)
+ clear_input();cancel();dead=0.;hp=100;stun=0.;inv=1.;vel=Vector2.ZERO;pos=Vector2(2290 if rest else 152,550);grounded=true;face=1;jumps=0;cam=maxf(-285,pos.x-466)
 func prompt():
  here='';hint=goals[idx]
- if idx==0 and pos.x>=410 and pos.x<925:hint='Tap Attack in rhythm   •   Hammer: heavy'
+ if idx==0 and pos.x>=410 and pos.x<925:hint='Tap for combo   /   Hold for heavy'
  if idx==0 and pos.x<410:hint='Move right   •   Jump twice to reach the ledge'
  if absf(pos.x-470)<95 and idx==0 and not p.bag[1]:here='daggers';hint='Abandoned blades'
  if absf(pos.x-1635)<156 and pos.y<248 and idx not in p.secret:here='hidden';hint='Lost record'
@@ -106,31 +106,36 @@ func traverse(dt):
   if clear:
    rest=true;hp=100;toast('Checkpoint • Health restored')
    if idx==current():p.checkpoint=idx;save()
- cam=lerpf(cam,clampf(pos.x-466,0,3192),1-exp(-dt*8));prompt()
+ cam=lerpf(cam,clampf(pos.x-466,-285,3432),1-exp(-dt*8));prompt()
+var last_hint=''
+var show_until=0.
 func field():
- motes()
+ if idx in [0,3]:motes()
  for a in [[470,550,'Twin blades',idx==0 and not p.bag[1]],[1635,212,'Record',idx not in p.secret],[2460,550,'Seal  '+codes[idx],true],[3030,384,'Key',idx==2 and not p.bag[5]],[3995,550,'Open' if unlocked else 'Gate',true]]:
-  if a[3]:
-   var x=a[0]-cam;var y=a[1];panel(Rect2(x-24,y-83,48,83));text('◆',x-26,y-31,52,22,teal);text(a[2],x-88,y-100,176,18)
- if not unlocked:
-  for j in 7:box(Rect2(3970-cam+j*13,100,8,450),Color('362c22'))
- if idx in [1,2,3,4]:
-  var h=42 if fmod(world_time,2.8)>1.54 else 8
-  for i in 7:
-   var pt=Vector2(2558+i*15-cam,550);draw_colored_polygon(PackedVector2Array([pt,pt+Vector2(8,-h),pt+Vector2(15,0)]),Color('f6905e'))
+  if a[3] and absf(pos.x-a[0])<220 and absf(pos.y-a[1])<150:
+   var x=a[0]-cam;var y=a[1];draw_circle(Vector2(x,y-60),6,teal);text(a[2],x-88,y-154,176,18)
  for e in enemies:enemy(e,cam)
 
  if pulse>0:draw_circle(pos-Vector2(cam,64),absf(2-pulse)*395,Color(.1,.92,1,pulse*.23))
  if impact>0:box(Rect2(0,0,1280,720),Color(1,.8,.4,impact))
- panel(Rect2(18,16,342,78));text(goods[p.blade]+'   /   '+str(hp)+' HP',24,50,327,19);bar(39,67,296,hp*.01,Color('c34531'))
- panel(Rect2(381,16,705,62));text('%02d   /   '%[idx+1]+hint,395,55,676,21);btn('II','pause',1162,15,93,67)
+ var inset=maxf(28,bounds.position.x);var top=28.
+ if OS.has_feature('mobile'):top=maxf(top,(get_viewport().get_screen_transform().affine_inverse()*Vector2(DisplayServer.get_display_safe_area().position)).y+9.)
+ box(Rect2(inset,top+14,225,16),Color(.04,.05,.06,.85));box(Rect2(inset+3,top+17,219*maxf(hp,0)*.01,10),Color('b24438'))
+ var q=Vector2(bounds.end.x-34,top+23);buttons.append([Rect2(q-Vector2.ONE*33,Vector2.ONE*66),'pause']);draw_circle(q,26,Color(.025,.04,.05,.68))
+ for d in [-1,1]:box(Rect2(q.x+d*5-2,q.y-9,4,18),ivory)
+ if hint!=last_hint or until>t:last_hint=hint;show_until=t+3.6
+ if t<show_until and t>=until:
+  var fade=clampf((show_until-t)*3.,0,1);box(Rect2(348,top,584,41),Color(.02,.03,.04,.55*fade));text(hint,350,top+28,580,20,Color(ivory,fade))
  draw_pads()
  if ledge:text('Jump to climb   /   Down to drop',386,158,508,23,gold)
 func overlay():
+ if page=='Pause':
+  box(Rect2(0,0,1280,720),Color(.02,.03,.035,.62));panel(Rect2(350,53,580,610));text(chapters[idx],365,113,550,29,gold);text(hint,360,154,560,18)
+  for j in 5:btn(['Resume','Settings','Controls','Restart checkpoint','Return to courtyard'][j],['resume','config','bindings','restart','home'][j],425,186+77*j,430,64,j==0)
+  text('Hold attack: heavy    /    Swipe up: rise    /    Across: spin',355,603,570,17)
+  text('Run then pull down: slide    /    Hold dodge: guard',355,634,570,17);return
  pic(bg(idx),Rect2(0,0,1280,720),Color(.46,.43,.4));panel(Rect2(129,103,1022,509));text(chapters[idx],185,166,910,32,gold)
  match page:
-  'Pause':
-   text('Tap Cut again for combo. Hold for heavy. Use at glowing stones.',160,248,960,21);btn('Resume','resume',420,302,440,71,true);btn('Return to courtyard','home',420,418,440)
   'Inscription':
    prose(records[idx] if idx!=5 else 'The Guardian carries the last dispatch. Defeat it to break the seal.',199,255,882,26);text('Order of the seals   /   '+codes[idx],160,414,960,26,teal);btn('Return','resume',449,493,382)
   'Mechanism':
@@ -148,10 +153,12 @@ func overlay():
    btn('Next chapter' if idx<5 else 'Return to court','next',449,505,382,67,true)
 func action(k):
  match k:
+  'config','bindings':from_pause=true;go('Settings' if k=='config' else 'Controls')
+  'restart':begin(idx,rest)
   'continue':begin(current(),true)
   'home':go('Court');tracks[1].pitch_scale=1.
   'resume':go('Field')
-  'pause':go('Pause')
+  'pause':from_pause=false;go('Pause')
   'use':
    if hp>0:use()
   'hide','keep':p.choice=k;finish()
@@ -204,4 +211,4 @@ func _draw():
  elif page in ['Pause','Inscription','Mechanism','Chapter complete','The order']:overlay()
  else:menus()
  if page!='Field' and t-opened<.18:box(Rect2(0,0,1280,720),Color(0,0,0,.42*(1.-(t-opened)/.18)))
- if t<until:panel(Rect2(171,105,938,57));text(notice,186,141,908,20)
+ if page!='Pause' and t<until:panel(Rect2(171,105,938,57));text(notice,186,141,908,20)

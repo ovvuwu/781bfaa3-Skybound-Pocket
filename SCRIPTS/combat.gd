@@ -195,11 +195,9 @@ func enemy(e,cam):
  if e.hp<=0 and e.timer<=0:return
  var v=Vector2(e.x-cam,e.y);var h=[125,152,115,146,132,213][e.k];var w=h*1.03
  if e.x-cam< -160 or e.x-cam>1440:return
- var angle=0.;var c=Color.WHITE
- if e.state=='wind':angle=-e.face*.18;c=Color(1,.59,.4);text('!',v.x-30,v.y-h-25,60,31,gold)
- if e.state=='block':c=teal
- if e.flash>0:c=Color(2,1.4,1.2)
- if e.state=='swing':angle=e.face*.52;draw_arc(v-Vector2(0,60),h*.77,-1.3 if e.face>0 else 1.84,1.3 if e.face>0 else 4.44,20,gold,4)
- if e.hp<=0:angle=e.face*(.64-e.timer)*2.4;c.a=maxf(0,e.timer/.64)
- shadow(v,w*.36);draw_set_transform(v,angle,Vector2(-e.face,1));pic('ENEMIES/'+str(e.k),Rect2(-w/2,-h,w,h+sin(t*4+e.base)*2),c);draw_set_transform(Vector2.ZERO)
- if e.hp>0:bar(v.x-54,v.y-h-17,108,float(e.hp)/e.max,Color('cb6342'))
+ if e.state=='wind':draw_arc(v-Vector2(0,h+14),14,-PI*.88,-PI*.12,18,Color('ffc482'),3)
+ if e.hp>0 and e.hp<e.max:bar(v.x-35,v.y-h-14,70,float(e.hp)/e.max,Color('cb6342'))
+ if e.flash>0:
+  var origin=v+Vector2(e.face*h*.16,-h*.55)
+  for j in 4:
+   var d=Vector2.from_angle(j*.84-1.2);draw_line(origin+d*6,origin+d*(10+j*3),Color('ffda91'),2)

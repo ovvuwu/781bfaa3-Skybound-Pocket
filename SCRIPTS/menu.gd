@@ -90,7 +90,7 @@ func menus():
     var k=['music','sound','eco','swap','large'][i];btn(['Music','Audio effects','Graphics: Eco 30 FPS','Controls: swap sides','Controls: larger pads'][i]+('   ON' if p[k] else '   OFF'),'opt'+k,150,135+i*93,470,72)
    for i in 3:
     var s=['Language','Help','About'][i];btn(s,s,689,135+i*93,401,72)
-  'Help','About':prose('Move: A / D. Jump twice: Space. Shift slides; X dodges. Hold guard with F. Tap J to cut, tap again in recovery for a combo. H for heavy. K rises, L spins. E interacts. Find the seal code, then tap the numbered stones in order. Leap to the upper path for lost records. Esc pauses.' if page=='Help' else 'The Forgotten Civilization   /   Book I\nAn offline story of a former soldier and a fallen empire.\nGodot 4.7   •   Development build',255,214,770,25)
+  'Help','About':prose('Tap sword for combos. Hold for heavy. Swipe up for rise, sideways for spin. Tap dodge to evade, hold to guard. Pull down while running to slide. Jump twice. Use the hand to interact. Find the seal code, then tap the numbered stones in order. Leap to the upper path for lost records. Esc pauses.' if page=='Help' else 'The Forgotten Civilization   /   Book I\nAn offline story of a former soldier and a fallen empire.\nGodot 4.7   •   Development build',255,214,770,25)
   'Season','Featured Event':
    pic(bg(4),Rect2(295,108,690,337));text('SEASON 01   /   THE FALLEN EMPIRE' if page=='Season' else 'RELIC HUNT   /   Find hidden records',200,496,880,28);bar(340,534,600,(p.done if page=='Season' else p.secret.size())/6.);btn('Battle Pass' if page=='Season' else 'Quests','Battle Pass' if page=='Season' else 'Quests',440,584,400)
   'Battle Pass':
@@ -120,6 +120,7 @@ func menu_action(k):
  elif k.begins_with('slot'):
   selected=int(k.substr(4));tab=['Weapons','Armor','Shields','Consumables','Materials','Quest items','Cosmetics'].find(types[selected])
  elif k.begins_with('cat'):tab=int(k.substr(3));compare=false
+ elif k=='back' and page=='Settings' and get('from_pause'):set('from_pause',false);go('Pause')
  elif k=='back':go('Modes' if page in ['Siege Warfare','Survival','Story Campaign'] else ('Settings' if page in ['Language','Help','About'] else 'Court'))
  elif k=='new':go('Reset story?')
  elif k=='reset':

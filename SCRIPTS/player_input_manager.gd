@@ -1,6 +1,10 @@
 extends 'res://SCRIPTS/combat.gd'
 # Logical viewport coordinates. Layout values are never raw device pixels.
-const layout={'stick':Vector3(175,545,99),'hit':Vector3(1118,524,67),'heavy':Vector3(1150,374,49),'jump':Vector3(986,586,55),'guard':Vector3(870,512,47),'dodge':Vector3(978,432,48),'use':Vector3(801,387,44),'tonic':Vector3(114,333,39),'slide':Vector3(340,570,41),'rise':Vector3(854,632,37),'spin':Vector3(1197,637,37)}
+# 8-unit grid, mirrored by the existing accessibility preference.
+const layout={'stick':Vector3(168,576,94),'hit':Vector3(1152,592,68),'jump':Vector3(1136,448,50),'dodge':Vector3(1008,608,50),'guard':Vector3(1000,472,42),'use':Vector3(888,568,44),'tonic':Vector3(328,616,40)}
+var pending={}
+var heal_alpha=0.
+var from_pause=false
 const names={'hit':'Attack','heavy':'Heavy','guard':'Defend','use':'Use','jump':'Jump','slide':'Slide','dodge':'Dodge','rise':'Rise','spin':'Spin','tonic':'Heal','stick':'Joystick'}
 const priority=['use','guard','dodge','slide','jump','heavy','hit','rise','spin','tonic']
 var events=[]
@@ -28,9 +32,11 @@ func update_bounds():
   if safe.size.x>900 and safe.size.y>460:bounds=bounds.intersection(safe)
 func init_layout():
  if not p.controls.has('pads'):
-  p.controls={'pads':layout.duplicate(),'preset':'Default','vibe':false,'float':false,'opacity':.84,'sens':1.,'dead':.17,'run':.78,'tol':10,'buffer':.30,'slide':true}
+  p.controls={'pads':layout.duplicate(),'preset':'Default','vibe':false,'float':false,'opacity':.73,'sens':1.,'dead':.17,'run':.78,'tol':10,'buffer':.30,'separate':false,'revision':4}
+ elif not p.controls.has('revision'):
+  p.controls.revision=4;p.controls.separate=false;p.controls.legacy=p.controls.pads;p.controls.pads=layout.duplicate();p.controls.preset='Default'
 func clear_input():
- fingers.clear();analog=Vector2.ZERO;knob=Vector2.ZERO;events.clear();down_time=0;down_used=false;last_run=0.;edit_id=-666;buffered=false;chain=0.
+ pending.clear();fingers.clear();analog=Vector2.ZERO;knob=Vector2.ZERO;events.clear();down_time=0;down_used=false;last_run=0.;edit_id=-666;buffered=false;chain=0.
 func go(s):
  clear_input();super.go(s)
 func pad_data(k):
@@ -47,8 +53,8 @@ func crowded(k):
 func visible_pad(k):
  if page=='Controls':return true
  if k=='use':return context_label!=''
- if k=='slide':return p.controls.slide
- if k=='tonic':return p.bag[3]>0
+ if k=='guard':return p.controls.separate
+ if k=='tonic':return p.bag[3]>0 and hp<100 and hp>0
  return true
 func pick(pt):
  var best='';var distance=INF
@@ -61,7 +67,10 @@ func move_stick(pt):
  knob=((pt-stick_origin)/pad_data('stick').z).limit_length(1.)
  var amount=clampf((absf(knob.x)-p.controls.dead)*p.controls.sens/(1.-p.controls.dead),0,1)
  analog=Vector2(sign(knob.x)*amount,knob.y)
-func release_id(id):
+func release_id(id,tap=false):
+ if pending.has(id):
+  if tap and dead<=0 and stun<=0:events.append(pending[id].key)
+  pending.erase(id)
  var k=fingers.get(id,'')
  fingers.erase(id)
  if k=='stick':analog=Vector2.ZERO;knob=Vector2.ZERO;down_time=0;down_used=false
@@ -76,8 +85,12 @@ func pointer(id,pt,down,drag=false):
    p.controls.pads[edit_key]=Vector3(1280-v.x if p.swap else v.x,v.y,old_pos.z)
    var fixed=center(edit_key);p.controls.pads[edit_key]=Vector3(1280-fixed.x if p.swap else fixed.x,fixed.y,old_pos.z)
   elif fingers.get(id)=='stick':move_stick(pt)
+  elif pending.has(id) and pending[id].key=='hit':
+   var delta=pt-pending[id].pt
+   if delta.y< -46 or absf(delta.x)>46:
+    events.append('rise' if delta.y< -absf(delta.x) else 'spin');pending.erase(id)
   return
- if not down:release_id(id);return
+ if not down:release_id(id,true);return
  release_id(id)
  for a in buttons:
   if a[0].has_point(pt):
@@ -96,6 +109,9 @@ func pointer(id,pt,down,drag=false):
   fingers[id]=k;stick_origin=center(k)
   if p.controls.float:stick_origin=pt
   move_stick(pt)
+ elif (k=='hit' and grounded and atk<0 and chain<=0 and not defending()) or (k=='dodge' and not p.controls.separate):
+  if available(k) and not holding(k):
+   fingers[id]=k;pending[id]={'key':k,'pt':pt,'age':0.}
  elif k!='':queue_key(id,k)
 func queue_key(id,k):
  if fingers.has(id):return
@@ -113,6 +129,15 @@ func routine(dt):
  elif grounded and last_run>0 and not down_used:
   down_time+=dt
   if down_time>=.09:events.append('slide');down_used=true
+ heal_alpha=move_toward(heal_alpha,1. if visible_pad('tonic') else 0.,dt*9.)
+ for id in pending.keys():
+  var a=pending[id];a.age+=dt
+  if dead>0 or stun>0 or 'use' in events:pending.erase(id);continue
+  if a.key=='hit' and ('jump' in events or not grounded):events.append('hit');pending.erase(id)
+  elif a.age>=(.28 if a.key=='hit' else .18):
+   if a.key=='hit':events.append('heavy')
+   else:fingers[id]='guard';events.append('guard')
+   pending.erase(id)
  var batch=events.duplicate();events.clear()
  if dead>0 or stun>0:return
  if batch.count('jump')>1:events.append('jump')
@@ -142,30 +167,26 @@ func available(k):
 func draw_pads():
  var editing=page=='Controls'
  for k in layout:
-  if not visible_pad(k) and not (k=='use' and context_alpha>0):continue
+  if not visible_pad(k) and not (k=='use' and context_alpha>0 or k=='tonic' and heal_alpha>0):continue
   var v=center(k);var r=pad_data(k).z;var lit=edit_key==k if editing else (holding(k) or pulse_pad.get(k,0)>t)
   var valid=editing or available(k);var alpha=p.controls.opacity*(1. if valid or lit else .49)
-  if k=='use' and not editing:alpha*=context_alpha
+  if not editing:
+   if k=='use':alpha*=context_alpha
+   if k=='tonic':alpha*=heal_alpha
+   if k=='dodge' and not p.controls.separate and holding('guard'):lit=true
   if k=='stick' and not editing and holding(k):v=stick_origin.clamp(bounds.position+Vector2.ONE*r,bounds.end-Vector2.ONE*r)
   if lit and k!='stick':r*=.94
   var edge=Color('ffd888') if lit else (Color('b49a69') if valid else Color('90877d'))
-  if k!='stick':
-   var pts=PackedVector2Array()
-   var sides=8 if k=='hit' else 6
-   for j in sides:pts.append(v+Vector2.from_angle(TAU*j/sides-PI*.5)*r)
-   draw_colored_polygon(pts,Color(Color('995324') if lit or k=='hit' else Color('211f1a'),alpha));pts.append(pts[0]);draw_polyline(pts,Color(edge,alpha),2,true)
-   emblem(k,Rect2(v-Vector2.ONE*r*.55,Vector2.ONE*r*1.1),Color(1,1,1,alpha));continue
-  draw_circle(v,r,Color(Color('8a5629') if lit else Color('191614'),alpha*.89));draw_arc(v,r,0,TAU,48,Color(edge,alpha),2.6,true);draw_arc(v,r-5,3.55,5.97,25,Color(ivory,.5*alpha),1.5,true)
+  var ink=Color('131b21');ink.a=alpha*.77
+  draw_circle(v,r,ink,true,-1,true)
+  draw_arc(v,r-1,0,TAU,48,Color(edge,alpha*.82),1.6,true)
   if k=='stick':
-   var thumb=v+knob*r*.67;draw_circle(thumb,r*.38,Color(.38,.27,.17,alpha));draw_arc(thumb,r*.38,0,TAU,32,Color(edge,alpha),2)
-   for a in [0.,PI,PI/2]:
-    var d=Vector2.from_angle(a);draw_polyline(PackedVector2Array([v+d*r*.65+d.orthogonal()*8,v+d*r*.76,v+d*r*.65-d.orthogonal()*8]),Color(edge,alpha),3)
-  else:
-   var size=r*1.03;pic('UI/'+k,Rect2(v-Vector2(size*.5,size*.68),Vector2.ONE*size),Color(1,1,1,alpha))
-   var label=names[k]
-   if not editing and k=='jump' and ledge:label='Climb'
-   if not editing and k=='use':label=fading_label
-   draw_string(serif,v+Vector2(-r,r*.63),label,1,r*2,int(r*.31),Color(ivory,alpha))
+   var thumb=v+knob*r*.62;draw_circle(thumb,r*.36,Color(Color('7c6956'),alpha));draw_arc(thumb,r*.36,0,TAU,36,Color(ivory,alpha*.76),2,true)
+   continue
+  if k=='hit' or lit:draw_arc(v,r-6,-2.75,.22,28,Color(gold,alpha),3,true)
+  var icon='guard' if k=='dodge' and holding('guard') and not p.controls.separate else k
+  emblem(icon,Rect2(v-Vector2.ONE*r*.56,Vector2.ONE*r*1.12),Color(1,1,1,alpha))
+  if k=='use' and not editing:text(fading_label,v.x-66,v.y-r-9,132,17,Color(ivory,alpha))
 func edit(k):
  var c=p.controls
  match k:
@@ -176,9 +197,9 @@ func edit(k):
     for prop in prior:
      if prop not in ['pads','preset']:c[prop]=prior[prop]
    else:p.swap=false;p.large=false
-   if k=='Combat':c.preset=k;c.pads.hit.z=75;c.pads.guard.z=56
+   if k=='Combat':c.preset=k;c.pads.hit.z=75;c.pads.guard.z=46
   'Custom':c.preset=k
-  'float','vibe','slide':c[k]=not c[k]
+  'float','vibe','separate':c[k]=not c[k]
   'size+','size-':
    var old=c.pads[edit_key];var v=old;v.z=clampf(v.z+(5 if k=='size+' else -5),34,124 if edit_key=='stick' else 88);c.pads[edit_key]=v
    if crowded(edit_key):c.pads[edit_key]=old;toast('Move the adjacent control first')
@@ -195,8 +216,8 @@ func editor():
   var k=['back','Default','Combat','Custom','Reset'][i];btn('‹ Settings' if i==0 else k,k,18+i*155,12,145,52,c.preset==k,18)
  text(names[edit_key],810,46,180,20,gold);btn('Size -','size-',998,12,120,52);btn('Size +','size+',1128,12,131,52)
  for i in 9:
-  var k=['float','vibe','slide','opacity','sens','dead','run','tol','buffer'][i]
+  var k=['float','vibe','separate','opacity','sens','dead','run','tol','buffer'][i]
   var value=('On' if c[k] else 'Off') if i<3 else ('%.2f'%c[k])
-  btn(['Floating','Vibration','Slide pad','Opacity','Sensitivity','Dead zone','Run','Tolerance','Buffer'][i]+' '+value,k,12+i*140,76,135,55,false,16)
- text('Drag to move   /   Tap a pad to resize   /   Tap a value to cycle',140,176,1000,20)
+  btn(['Floating','Vibration','Guard pad','Opacity','Sensitivity','Dead zone','Run','Tolerance','Buffer'][i]+' '+value,k,12+i*140,76,135,55,false,16)
+ text('Drag to move   /   Tap to resize   /   Hold sword: heavy   /   Hold dodge: guard',140,176,1000,20)
  draw_pads()

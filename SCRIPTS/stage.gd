@@ -69,12 +69,74 @@ func build(g):
   var pt=Vector3((f[0]+f[2]*.5)/64.,(360.-f[1])/64.,0)
   block(road,pt+Vector3(0,-h/2,-1.05),Vector3(f[2]/64.,h,2.38))
   block(road,pt+Vector3(0,-.067,-1.),Vector3(f[2]/64.,.134,2.34),'99876a')
- for j in 15:
-  var x=j*5.7;var z=-6.-j%3*3;var h=5.+(j*7+region)%6
-  block(road,Vector3(x,-5+h/2,z),Vector3(1.15,h,1.45),'rock',region%2==0);block(road,Vector3(x,h-5,z),Vector3(1.83,.43,1.8))
-  if j%3==0:block(road,Vector3(x+1.75,-2.9,-3.2),Vector3(1.6,1.8,1.6),'wood').rotation.y=.3
+ # Recessed arcades: masonry grouped per material, not one draw per stone.
+ foe_nodes.clear();lamps.clear();spikes.clear();var batches={}
+ for i in 9:
+  var x=i*8.;var z=-4.4 if region in [0,3,5] else -8.2
+  var y=1.75+(.5 if region==5 else 0.)
+  for side_sign in [-1,1]:
+   var base=Vector3(x+side_sign*3.58,-3.5,z)
+   piece(batches,base+Vector3(0,2.37,0),Vector3(.81,4.74,1.15))
+   for j in [0,1,7,8]:piece(batches,base+Vector3(0,j*.58,0),Vector3(1.18,.24,1.49))
+  for j in 15:
+   if region in [1,4] and (i+j)%7==1:continue
+   var a=PI*(j+.5)/15.;piece(batches,Vector3(x+3.57*cos(a),1.16+3.57*sin(a),z),Vector3(.8 if j!=7 else 1.,.754,1.28),a)
+  if region in [1,2,4]:
+   var h=7.+i%4;piece(batches,Vector3(x,-5+h*.5,-16.),Vector3(4,h,4))
+   for j in 4:piece(batches,Vector3(x-1.5+j,h-4.6,-14.5),Vector3(.58,.8,.75))
+   for j in 8:piece(batches,Vector3(x-2+j*.56,-3.3+j*.27,-4.),Vector3(.57,.32,2.))
+  if region in [0,3,5] or i%2==1:
+   var point=Vector3(x+3.55,-.91,z+1.05)
+   piece(batches,point-Vector3(0,.61,0),Vector3(.11,.94,.15),.12,'wood');piece(batches,point-Vector3(0,.24,0),Vector3(.37,.18,.37),0.,'iron')
+   lamps.append(block(road,point,Vector3(.025,.4,.23),'ff8c35',true))
+  if i%2==0:
+   for j in 4:piece(batches,Vector3(x+.41*j,-5.12,3.1),Vector3(.47,1.1+sin(j)*.5,.7),j*.31)
+ for f in g.floors:
+  var span=f[2]/64.;var count=ceili(span/.93)
+  for j in count:piece(batches,Vector3(f[0]/64.+(j+.5)*span/count,(360.-f[1])/64.-.13,.11),Vector3(span/count-.013,.26,.17),0.,'rock' if j%4 else '776957')
+ piece(batches,Vector3(-3.,-5.97,-1.05),Vector3(6,6,2.38))
+ piece(batches,Vector3(-.45,.02,-.3),Vector3(.9,6.,1.55))
+ gate=Node3D.new();road.add_child(gate);gate.position=Vector3(62.6,-2.97,-.65)
+ for j in 8:block(gate,Vector3(j*.22-.77,3,0),Vector3(.19,6,.24),'wood')
+ for j in 4:block(gate,Vector3(0,j*1.57+.54,.13),Vector3(1.88,.15,.1),'iron')
+ for sign_x in [-1,1]:piece(batches,gate.position+Vector3(1.19*sign_x,3,-.2),Vector3(.54,6.1,.55))
+ if region in [1,2,3,4]:
+  for j in 7:spikes.append(block(road,Vector3((2566+j*15)/64.,-2.97,.05),Vector3(.006,.66,.21),'a66b46',true))
+ for k in batches:
+  var mm=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=BoxMesh.new();mm.instance_count=batches[k].size()
+  for j in mm.instance_count:mm.set_instance_transform(j,batches[k][j])
+  var group=MultiMeshInstance3D.new();group.multimesh=mm;group.material_override=mat(k);road.add_child(group)
+ for j in 2:
+  var light=OmniLight3D.new();road.add_child(light);light.omni_range=5.8;light.light_color=Color('ff984a');pools[j]=light
+var pools=[null,null]
+var gate
+var spikes=[]
+var lamps=[]
+var foe_nodes=[]
+func piece(b,pt,sz,angle=0.,key='rock'):
+ if not b.has(key):b[key]=[]
+ b[key].append(Transform3D(Basis(Vector3.BACK,angle)*Basis.from_scale(sz),pt))
+func theatre(g,x,q):
+ gate.visible=not g.unlocked
+ for spike in spikes:spike.position.y=-3.3+(.66 if fmod(g.world_time,2.8)>1.54 else .125)
+ var first=clampi(int((x-3.55)/(lamps[1].position.x-lamps[0].position.x)),0,lamps.size()-2)
+ for j in 2:
+  var lamp=lamps[first+j];var f=sin(g.world_time*11.+first+j);lamp.scale.y=1.+f*.21;pools[j].position=lamp.position+Vector3(0,0,.55);pools[j].visible=q>0 or j==0;pools[j].light_energy=2.55+f*.23
+ for i in foe_nodes.size():foe_nodes[i].visible=false
+ for i in g.enemies.size():
+  var e=g.enemies[i]
+  if i>=foe_nodes.size():
+   var body=MeshInstance3D.new();road.add_child(body);foe_nodes.append(body)
+  var n=foe_nodes[i];n.visible=(e.hp>0 or e.timer>0) and absf(e.x/64.-x)<13
+  if not n.visible:continue
+  if n.get_meta('kind',-1)!=e.k:
+   n.set_meta('kind',e.k);n.mesh=load('res://ART/ENEMIES/guard%d.obj'%e.k);var skin=StandardMaterial3D.new();skin.albedo_texture=load('res://ART/ENEMIES/%d.png'%e.k);skin.cull_mode=BaseMaterial3D.CULL_DISABLED;skin.roughness=.63;skin.metallic=.16;skin.emission_enabled=true;skin.emission_texture=skin.albedo_texture;n.material_override=skin
+  var h=[125,152,115,146,132,213][e.k]/64.;var walk=sin(g.world_time*12.+e.base) if e.state in ['patrol','chase'] else 0.
+  var lean={'wind':.17,'swing':-.45,'hit':.19,'dead':(.64-e.timer)*2.36,'block':-.08}.get(e.state,.026*walk)
+  n.position=Vector3(e.x/64.,(360.-e.y)/64.,-.025);n.rotation=Vector3(0,PI if e.face>0 else 0,-lean);n.scale=Vector3(h,h*(1.-absf(walk)*.026),h)
+  n.material_override.emission=Color('ffad72') if e.state=='wind' else Color.WHITE;n.material_override.emission_energy_multiplier=.85 if e.flash>0 else (.5 if e.state=='wind' else .18)
 func sync(g):
- var field=g.page=='Field';var inspect=g.page in ['Profile','Inventory','Armory','Shop']
+ var field=g.page in ['Field','Pause'];var inspect=g.page in ['Profile','Inventory','Armory','Shop']
  visible=field or inspect or g.page=='Court'
  court.visible=visible and not field;road.visible=field;hero.visible=visible
  if not visible:return
@@ -84,10 +146,11 @@ func sync(g):
  if field:
   if region!=g.idx:build(g)
   side.current=true;var x=(g.cam+640.)/64.;side.position=Vector3(x,0,360./(64.*tan(deg_to_rad(16.))))
-  far_art.position.x=x*.8;hero.position=Vector3(g.pos.x/64.,(360.-g.pos.y)/64.,0);hero.rotation.y=g.face*1.29;env.fog_density=.008
+  far_art.position.x=x*.8;hero.position=Vector3(g.pos.x/64.,(360.-g.pos.y)/64.,0);hero.rotation.y=g.face*1.29;env.fog_density=.018 if region in [0,3,5] else .012;env.fog_light_color=Color('596675')
+  theatre(g,x,q)
   sun.light_energy=[.94,1.4,1.18,.91,1.33,1.12][g.idx];sun.light_color=[Color('b6d6fa'),Color('ffe2b5'),Color('ffdcc7'),Color('91d8df'),Color('ffb382'),Color('ffdc9a')][g.idx]
  else:
-  cam.current=true;env.fog_density=.022;sun.light_energy=g.light_power if inspect else 1.12;sun.light_color=Color('ffe7c9')
+  cam.current=true;env.fog_light_color=Color('bcc1ca');env.fog_density=.022;sun.light_energy=g.light_power if inspect else 1.12;sun.light_color=Color('ffe7c9')
   cam.position=Vector3(.06*sin(g.t*.32),1.11,5.32 if not inspect else 5.45/g.zoom_factor);cam.look_at(Vector3(0,.98,0));hero.rotation.y=g.angle if inspect else -.27
   hero.position=Vector3(0,0,0)
   if inspect:

@@ -20,7 +20,7 @@ func test():
  for s in ['Armory','Court','Inventory','Profile']:
   g.go(s);await process_frame;assert(g.p.blade==8 and g.stage_view.hero.gear[11][0].visible)
  g.begin(4);await process_frame;await process_frame
- assert(g.stage_view.side.current);var pt=g.stage_view.side.unproject_position(g.stage_view.hero.global_position);print('projection ',pt);assert(pt.distance_to(g.pos)<1.)
+ assert(g.stage_view.side.current);var pt=g.stage_view.side.unproject_position(g.stage_view.hero.global_position);print('projection ',pt);assert(pt.distance_to(g.pos-Vector2(g.cam,0))<1.)
  for i in 3:
   g.p.quality=i;await process_frame;await process_frame
   assert(g.stage_view.last_quality==i)
